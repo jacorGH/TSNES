@@ -25,6 +25,7 @@ Written 30 December 2026. Start the next session by reading this file.
 
 ## For whoever edits the code
 
+- iOS 26 blurs the top of home-screen apps. `#cap` is the solid strip that fills that band, and `--top` is where content may start. Use `var(--top)` instead of `env(safe-area-inset-top)` for anything near the top edge.
 - Everything is in `index.html`. Edit it directly; there is no build step for it. `build.yml` only builds the emulator cores, when `bridge.cpp` changes or when run by hand.
 - Reading the scene: `compose3D`, then `raiseWalls` (wall heights from the foot), `groundMap` (the scene seen from above), `borrowFloor` and `underWalls` (floor behind things), `standProps` and `paintSpriteCards` (upright characters and props).
 - Light: `RT_TRACE` is the tracer, `rtCast` lists who casts shadows, `roundOf` and `rtRound` make the round solids, `wallLean` sets how far walls lean back.
