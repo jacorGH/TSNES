@@ -3,10 +3,10 @@ name: Build emulator cores
 # Builds three cores from bridge.cpp, each with its WebAssembly packed inside one .js file:
 #   snes.js (Snes9x), gb.js (Gambatte: Game Boy and Game Boy Color), gba.js (VBA-Next: Game Boy Advance).
 # They build side by side; whichever succeed are committed together, so one failing core never blocks the others.
-# Run it by hand from the Actions tab with "Run workflow".
+# It runs when bridge.cpp changes, or by hand from the Actions tab with "Run workflow".
 on:
   push:
-    paths: ['bridge.cpp', '.github/workflows/build.yml']
+    paths: ['bridge.cpp']
   workflow_dispatch:
 
 permissions:
@@ -150,7 +150,7 @@ jobs:
           echo "== libretro-common helpers from $LRC =="
           for f in file/file_path.c file/file_path_io.c streams/file_stream.c streams/file_stream_transforms.c vfs/vfs_implementation.c \
                    string/stdstring.c compat/compat_strl.c compat/compat_posix_string.c compat/compat_strcasestr.c compat/fopen_utf8.c \
-                   encodings/encoding_utf.c time/rtime.c; do
+                   encodings/encoding_utf.c time/rtime.c memalign.c memmap/memalign.c; do
             if [ -f "$LRC/$f" ]; then
               emcc -O2 -w -D__LIBRETRO__ -DHAVE_STDINT_H -I"$LRC/include" -c "$LRC/$f" -o "$GITHUB_WORKSPACE/obj/lrc_$(echo "$f" | tr '/.' '__').o" || echo "skipped $f"
             fi
@@ -163,6 +163,9 @@ jobs:
             -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sERROR_ON_UNDEFINED_SYMBOLS=0 \
             -sEXPORTED_FUNCTIONS=_malloc,_free \
             -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,HEAP16
+          # A core with a missing piece still links, then crashes the moment a game starts. Catch that here instead.
+          MISSING=$(grep -o 'missing function: [A-Za-z0-9_]*' ${{ matrix.sys }}.js | sort -u | cut -d' ' -f3 | tr '\n' ' ' || true)
+          if [ -n "$MISSING" ]; then echo "This core was built without: $MISSING"; rm -f ${{ matrix.sys }}.js; exit 1; fi
           for f in core/COPYING core/LICENSE core/license core/license.txt core/docs/license.txt core/docs/COPYING; do
             if [ -f "$f" ]; then cp "$f" ${{ matrix.sys }}-core-LICENSE.txt; break; fi
           done
