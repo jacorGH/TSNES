@@ -481,9 +481,9 @@ if(navigator.standalone===true&&window.CSS&&CSS.supports('animation-timeline','s
    <div class="row"><select id="lightSrc"><option value="off">Off</option><option value="clock">Real-world clock</option><option value="memory">Game’s clock (memory)</option></select>
     <input type="text" id="lightAddr" placeholder="Address, like 7E:1234" style="width:150px"><label>Hours in a day <input type="number" id="lightMax" style="width:64px"></label></div>
    <h2>Weather and seasons</h2>
-   <p class="note">Drifting petals, falling leaves, snow, rain or fireflies over the game. Fireflies come out at night when lighting is on.</p>
+   <p class="note">Drifting petals, falling leaves, snow, rain, a thunderstorm or fireflies over the game. Fireflies come out at night when lighting is on.</p>
    <div class="row"><select id="fxMode"><option value="off">Off</option><option value="month">Follow the real season</option><option value="memory">Game’s season (memory)</option>
-    <option value="petals">Always petals</option><option value="leaves">Always leaves</option><option value="snow">Always snow</option><option value="rain">Always rain</option><option value="fireflies">Always fireflies</option><option value="real">Real weather where I am</option></select>
+    <option value="petals">Always petals</option><option value="leaves">Always leaves</option><option value="snow">Always snow</option><option value="rain">Always rain</option><option value="storm">Always thunderstorm</option><option value="fireflies">Always fireflies</option><option value="real">Real weather where I am</option></select>
     <input type="text" id="fxAddr" placeholder="Season address" style="width:150px"></div>
    <p class="note" id="fxNote">For the game’s season, use a 1-byte value where 0 is spring, 1 summer, 2 fall, 3 winter.</p>
    <h2>Notes</h2>
@@ -712,7 +712,7 @@ let logical={w:256,h:224};
 function draw(){
  const w=M._s9x_vw(),h=M._s9x_vh();
  if(!img||img.width!==w||img.height!==h){cv.width=w;cv.height=h;img=cx.createImageData(w,h);logical=snesOn()?{w:256,h:h>240?h/2:h}:{w,h};applyAspect();}
- if(lit()&&game){if(game.sys==='gb')composeGB();else compose3D();glDraw();fxTick();if(NP.cx)streamFrame();if(RP.cx)clipFrame();ambTick();mirrorTick();if(!G.on)zoomFollow();hudTick();if(STU.on)lampPins();return;}
+ stormTick();if(lit()&&game){if(game.sys==='gb')composeGB();else compose3D();glDraw();fxTick();if(NP.cx)streamFrame();if(RP.cx)clipFrame();ambTick();mirrorTick();if(!G.on)zoomFollow();hudTick();if(STU.on)lampPins();return;}
  if(S.hd&&game&&hdDraw()){fxTick();if(NP.cx)streamFrame();if(RP.cx)clipFrame();ambTick();mirrorTick();zoomFollow();hudTick();return;}
  blit();fxTick();if(NP.cx)streamFrame();if(RP.cx)clipFrame();ambTick();mirrorTick();zoomFollow();hudTick();}
 function blit(){if(!img)return;const src=new Uint16Array(H8().buffer,P.video,img.width*img.height),dst=new Uint32Array(img.data.buffer);
@@ -1981,6 +1981,7 @@ const MOODS={
  forest:{n:'Through the trees',i:'🌳',amb:[.24,.29,.27],sky:[.18,.24,.21],key:[1.25,1.1,.72],az:235,el:55,go:1,beam:.55,dust:.5,lamp:.9},
  golden:{n:'Golden hour',i:'🌇',amb:[.27,.22,.27],sky:[.22,.17,.25],key:[1.55,.86,.38],az:170,el:24,go:4,beam:.3,dust:.35,lamp:1},
  moon:{n:'Moonlit night',i:'🌙',amb:[.035,.05,.105],sky:[.035,.05,.10],key:[.13,.20,.38],az:240,el:42,go:4,beam:.2,dust:.15,lamp:1.35},
+ storm:{n:'Thunderstorm',i:'⛈️',amb:[.085,.105,.155],sky:[.09,.11,.165],key:[.11,.14,.22],az:230,el:58,go:4,beam:0,dust:0,lamp:1.45},
  dungeon:{n:'Dungeon',i:'🏰',amb:[.055,.07,.07],sky:[.045,.06,.07],key:[.62,.78,.92],az:290,el:48,go:3,beam:.85,dust:.9,lamp:1.5},
  chapel:{n:'Window light',i:'⛪',amb:[.15,.125,.13],sky:[.12,.10,.12],key:[1.9,1.6,1.2],az:264,el:25,go:2,beam:.5,dust:.6,lamp:.9},
  cozy:{n:'Cozy indoors',i:'🕯️',amb:[.24,.18,.13],sky:[.18,.13,.10],key:[.55,.42,.28],az:250,el:46,go:2,beam:.25,dust:.4,lamp:1.4},
@@ -2295,7 +2296,7 @@ function rtCast(){const L=[];for(const c of G.cards){if(!c.shadow||!c.box)contin
 // After any change to the lighting or the scene's paint, forget old light quickly so the picture answers right away.
 function rtSig(m){let k=G.fxv|0;if(paused)for(let i=0;i<RT.n*4;i++)k=Math.imul(k,31)+Math.round(RT.la[i])|0;const q=k+JSON.stringify(m,(a,v)=>typeof v==='number'?Math.round(v*40):v);if(q!==RT.sig){RT.sig=q;RT.fast=6;}}
 function rtDraw(){rtInit();const gl=G.gl,c=$('#gl'),r=c.getBoundingClientRect(),zz=G.on?1:PZ.z||1,cap=RT.q>1?2:1.5,dpr=Math.min(cap,devicePixelRatio||1),w=Math.max(1,Math.round(r.width/zz*dpr)),h=Math.max(1,Math.round(r.height/zz*dpr));
- if(c.width!==w||c.height!==h){c.width=w;c.height=h;}RT.t=performance.now()/1000;RT.hs=Math.max(.5,S.depth/100);const m=RT.m=moodEase(moodNow()),side=game.profile.depth.style==='side';
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h;}RT.t=performance.now()/1000;RT.hs=Math.max(.5,S.depth/100);const m=stormLight(RT.m=moodEase(moodNow())),side=game.profile.depth.style==='side';
  rtTrace(m,RT.q<2&&(RT.f&1)===1&&!paused);rtSize(w,h);
  G.ax=S.aspect==='pixel'||game.sys!=='snes'?1:(4/3)/(256/G.H);G.side=side;
  let tilt=0,yaw=0,lev=1,V;
@@ -2345,8 +2346,42 @@ function tintFor(h){if(h==null)return[1,1,1];let i=0;while(i<LIGHT.length-2&&LIG
  const[a,ca,sa]=LIGHT[i],[b,cb,sb]=LIGHT[i+1],t=(h-a)/(b-a||1),s=sa+(sb-sa)*t;return ca.map((v,k)=>1-s+s*(v+(cb[k]-v)*t)/255);}
 function lightTick(){const h=lightHour();G.tint=tintFor(h);G.night=h!=null&&(h<5.5||h>=19.5);const el=$('#tint');
  if(h==null||lit()){el.hidden=true;return;}el.hidden=false;el.style.background=`rgb(${G.tint.map(v=>Math.round(v*255)).join()})`;}
+/* ---------- thunderstorm: rain, lightning that throws real shadows, and thunder ----------
+   Strikes come at random, unless the game flashes by itself. Then the light follows the game's own lightning, and our thunder and rain step aside. */
+const STM={t0:-1e9,pw:0,az:200,el:50,dbl:false,next:0,own:0,seen:0,prev:null,mean:[],r0:-1,sz:0,rain:0,drops:[],spl:[],gid:null,buf:null};
+const STMSET=[['often','Lightning: how often',0,100,45],['bolt','Lightning: how bright',0,150,100],['rain','Rain',0,150,100],['thunder','Thunder',0,100,60]];
+const calmFlash=()=>!!window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stormCfg(){if(!game)return null;const o={};if(lit()&&moodSrc().mood==='storm'){const u=moodSrc().set||{};for(const[k,,,,d]of STMSET)o[k]=u[k]??d;o.setRain=u.rain!=null;return o;}
+ const f=game.profile.fx;if(f&&f.mode!=='off'&&fxKind()==='storm'){for(const[k,,,,d]of STMSET)o[k]=d;return o;}return null;}
+// Never more than two pulses to a strike, and never strikes in quick succession: faster flicker can be unsafe for some people.
+function strike(c,own){const n=performance.now();if(n-STM.t0<(own?420:1500))return;STM.t0=n;STM.dbl=!own;STM.pw=(own?.9:.65+Math.random()*.35)*c.bolt/100;STM.az=Math.random()<.5?15+Math.random()*150:195+Math.random()*150;STM.el=34+Math.random()*24;
+ if(!own&&c.thunder>0)thunder(c.thunder/100,.35+Math.random()*2);}
+function flashNow(){const t=(performance.now()-STM.t0)/1000;if(t<0||t>1.6)return 0;if(calmFlash())return STM.pw*.4*Math.sin(Math.min(1,t/1.2)*Math.PI);
+ const v=STM.dbl?Math.max(.7*Math.exp(-t/.07),t>.17?Math.exp(-(t-.17)/.24):0):Math.exp(-t/.2);return v<.012?0:v*STM.pw;}
+// Has the whole picture jumped brighter at once, without the scene changing? A cut mixes lighter and darker spots, and a fade creeps up.
+function gameFlash(){const w=img?img.width*img.height:0;if(!w||!P.video)return false;const src=new Uint16Array(H8().buffer,P.video,w),n=Math.floor(w/61),r0=snesOn()?snap().R[0]:0;
+ if(!STM.prev||STM.sz!==w){STM.prev=new Uint8Array(n);STM.sz=w;STM.mean=[];}const p=STM.prev;let up=0,dn=0,on=0,sum=0;
+ for(let i=0;i<n;i++){const v=src[i*61],l=(v>>11&31)*2+(v>>5&63)*2+(v&31),q=p[i];if(q>6){on++;const d=l-q,g=Math.max(3,q*.1);if(d>g)up++;else if(d<-g)dn++;}p[i]=l;sum+=l;}
+ const m=sum/n,h=STM.mean,calm=h.length>=8&&Math.max(...h)-Math.min(...h)<Math.max(1.2,h[0]*.06),same=r0===STM.r0;STM.r0=r0;h.push(m);if(h.length>8)h.shift();
+ return calm&&same&&on>n*.12&&up>on*.55&&dn<on*.1;}
+function stormTick(){if(!game)return;const n=performance.now();if(STM.gid!==game.id){Object.assign(STM,{gid:game.id,own:0,seen:0,prev:null,t0:-1e9,next:0,rain:0});}
+ const c=stormCfg(),auto=!c&&lit()&&moodSrc().mood==='auto';if(!c&&!auto){STM.prev=null;STM.next=0;STM.rain=0;return;}
+ if(!paused&&gameFlash()){STM.own=n-STM.seen<12000?STM.own+1:1;STM.seen=n;if(c&&c.bolt>0)strike(c,true);else if(auto&&STM.own>1)strike({bolt:75,thunder:0},true);}   // in "Match the scene", flashes have to repeat before they count as lightning
+ if(!c)return;const mine=n-STM.seen<30000&&STM.own>1;
+ if(c.often<=0||c.bolt<=0||mine||document.hidden)STM.next=0;else{if(!STM.next)STM.next=n+900+Math.random()*2500;if(n>STM.next){strike(c,false);STM.next=n+(2500+Math.random()*9000)*(1.75-1.4*c.often/100)+800;}}
+ const want=mine&&!c.setRain?0:c.rain/100;STM.rain+=(want-STM.rain)*.05;if(Math.abs(want-STM.rain)<.01)STM.rain=want;}
+function stormLight(m){const f=flashNow();if(!f)return m;const add=(a,b)=>a.map((v,i)=>v+b[i]*f);return{...m,key:add(m.key.map(v=>v*Math.max(0,1-f*2)),[1.55,1.85,2.5]),amb:add(m.amb,[.13,.16,.25]),sky:add(m.sky,[.12,.15,.24]),az:STM.az,el:STM.el,go:0,soft:.12,beam:m.beam*Math.max(0,1-f)};}
+function stormRain(g,W,H){const f=flashNow(),L=lit();if(f&&!L){g.fillStyle=`rgba(214,226,255,${Math.min(.6,f*.55).toFixed(3)})`;g.fillRect(0,0,W,H);}
+ const n=Math.round((+S.fxAmt||40)*2.6*STM.rain*W*H/57344),D=STM.drops;while(D.length<n)D.push({x:Math.random()*(W+60),y:Math.random()*H,v:6+Math.random()*4});D.length=n;
+ const a=(L?.2:.34)+Math.min(.45,f*.5);for(const far of[0,1]){g.strokeStyle=`rgba(178,204,250,${(a*(far?.6:1)).toFixed(3)})`;g.lineWidth=1;g.beginPath();for(const d of D){if((d.v<8)!=!!far)continue;const l=d.v*1.25;g.moveTo(d.x,d.y);g.lineTo(d.x-l*.32,d.y+l);}g.stroke();}
+ const run=!paused||STU.on;if(!run)return;for(const d of D){d.x-=d.v*.32;d.y+=d.v;if(d.y>H||d.x<-6){d.x=Math.random()*(W+60);d.y=-10-Math.random()*20;}}
+ const P2=STM.spl;for(let i=0;i<n/28;i++)P2.push({x:Math.random()*W|0,y:Math.random()*H|0,a:0});g.fillStyle=`rgba(200,220,255,${(a*1.15).toFixed(3)})`;for(const s of P2){const r=s.a>>1;g.fillRect(s.x-r,s.y,1,1);g.fillRect(s.x+r,s.y,1,1);if(!r)g.fillRect(s.x,s.y-1,1,1);s.a++;}STM.spl=P2.filter(s=>s.a<6);}
+// Thunder is made on the spot: rumbling noise that starts sharp when the strike is close and dull when it's far.
+function thunder(v,delay){if(!actx||actx.state!=='running'||!(+S.vol))return;const a=actx;if(!STM.buf){const n=a.sampleRate*5|0,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);let lo=0,e=1;for(let i=0;i<n;i++){lo=lo*.985+(Math.random()*2-1)*.12;if(i%2400===0)e=.45+Math.random()*.55;d[i]=(lo*1.5+(Math.random()*2-1)*.1)*e;}let mx=0;for(let i=0;i<n;i++)mx=Math.max(mx,Math.abs(d[i]));for(let i=0;i<n;i++)d[i]*=.85/mx;STM.buf=b;}
+ const t=a.currentTime+delay,near=1-Math.min(1,delay/2.4),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=STM.buf;s.playbackRate.value=.8+Math.random()*.35;f.type='lowpass';f.frequency.setValueAtTime(260+2200*near*near,t);f.frequency.exponentialRampToValueAtTime(110,t+2.6);
+ const k=v*S.vol/100*(.45+.55*near);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(k,t+.05+.25*(1-near));g.gain.setTargetAtTime(k*.4,t+.35,.35);g.gain.setTargetAtTime(0,t+1.4,.75);s.connect(f);f.connect(g);g.connect(AFX.out||a.destination);s.start(t);s.stop(t+4.6);}
 const FX={p:[],kind:null};
-function fxKind(){const E=game?.profile.fx;if(!E||E.mode==='off')return null;let k=E.mode;
+function fxKind(){const E=game?.profile.fx;if(!E||E.mode==='off')return game&&lit()&&moodSrc().mood==='storm'?'storm':null;let k=E.mode;
  if(k==='real'){wxFetch();return WX.kind;}
  if(k==='month'||k==='memory'){const se=k==='month'?[3,3,0,0,0,1,1,1,2,2,2,3][new Date().getMonth()]:(E.addr?readRam(parseAddr(E.addr),1)&3:0);
   k=['petals',G.night?'fireflies':null,'leaves','snow'][se];}return k;}
@@ -2356,7 +2391,7 @@ function fxSpawn(k,anywhere){const H=logical.h,p={x:Math.random()*logical.w,y:an
 function fxTick(){const k=fxKind(),el=$('#fx');if(!k&&!SP.ps.length){if(!el.hidden){el.hidden=true;FX.p=[];}FX.kind=null;return;}
  if(!k){const H=logical.h,W=logical.w;el.hidden=false;if(el.width!==W||el.height!==H){el.width=W;el.height=H;}const g=el.getContext('2d');g.clearRect(0,0,W,H);FX.p=[];FX.kind=null;drawSparks(g,W,H);return;}
  const H=logical.h,W=logical.w;el.hidden=false;if(el.width!==W||el.height!==H){el.width=W;el.height=H;}const g=el.getContext('2d');
- if(k!==FX.kind){FX.kind=k;FX.p=[];}const n=+S.fxAmt||40;while(FX.p.length<n)FX.p.push(fxSpawn(k,true));FX.p.length=n;g.clearRect(0,0,W,H);
+ if(k!==FX.kind){FX.kind=k;FX.p=[];}const n=+S.fxAmt||40;while(FX.p.length<n)FX.p.push(fxSpawn(k,true));FX.p.length=n;g.clearRect(0,0,W,H);if(k==='storm'){FX.p=[];stormRain(g,W,H);drawSparks(g,W,H);return;}
  for(const p of FX.p){p.ph+=.05;if(k==='fireflies'){p.vx=(p.vx+(Math.random()-.5)*.04)*.98;p.vy=(p.vy+(Math.random()-.5)*.04)*.98;}
   p.x+=p.vx+(k==='rain'||k==='fireflies'?0:Math.sin(p.ph)*.35);p.y+=p.vy;
   if(k==='fireflies'){p.x=(p.x+W)%W;p.y=(p.y+H)%H;}else if(p.y>H+4||p.x>W+6||p.x<-6)Object.assign(p,fxSpawn(k,false));
@@ -2486,7 +2521,7 @@ Reply with ONE JSON object inside a \`\`\`json code block and nothing else. Ever
  "look": "original | vivid | soft | warm | green",
  "scanlines": false, "pixelGrid": false,
  "lighting": "off | clock",
- "weather": "off | month | petals | leaves | snow | rain | fireflies"${sys==='SNES'?`,
+ "weather": "off | month | petals | leaves | snow | rain | storm | fireflies"${sys==='SNES'?`,
  "mood": "${Object.keys(MOODS).join(' | ')}"`:''}${stage?`,
  "stage": {"view3D": true, "style": "top | side", "tilt": 28, "depth": 100, "bloom": true, "depthOfField": true}`:''}${sh?`,
  "tiles": [{"key": "tile key", "pixels": ["8 strings of 8 hex digits"]}],
@@ -2535,7 +2570,7 @@ function applyMakeover(j,sh){const before={profile:JSON.parse(JSON.stringify(gam
  if(j.mood in MOODS){pr.rt.mood=j.mood;pr.rt.set={};if(!S.rt&&stageOn())setRT(true,true);changes++;}
  if(j.look in LOOKS){S.look=j.look;changes++;}if(typeof j.scanlines==='boolean')S.crt=j.scanlines;if(typeof j.pixelGrid==='boolean')S.lcd=j.pixelGrid;
  if(j.lighting==='off'||j.lighting==='clock'){pr.light.source=j.lighting;changes++;}
- if(['off','month','petals','leaves','snow','rain','fireflies'].includes(j.weather)){pr.fx.mode=j.weather;changes++;}
+ if(['off','month','petals','leaves','snow','rain','storm','fireflies'].includes(j.weather)){pr.fx.mode=j.weather;changes++;}
  const st=j.stage||{},num=(v,a,b)=>Math.max(a,Math.min(b,+v));
  if(typeof st.tilt==='number')S.tilt=num(st.tilt,0,60);if(typeof st.depth==='number')S.depth=num(st.depth,0,300);
  if(typeof st.bloom==='boolean')S.bloom=st.bloom;if(typeof st.depthOfField==='boolean')S.dof=st.depthOfField;if(st.style==='top'||st.style==='side')pr.depth.style=st.style;
@@ -3273,7 +3308,7 @@ $('#dioStl').onclick=()=>dioExport('stl');$('#dio3mf').onclick=()=>dioExport('3m
 
 /* ---------- real weather where you are (Open-Meteo, free, no key) ---------- */
 const WX=Object.assign({kind:null,at:0,busy:false},JSON.parse(localStorage.getItem('tsnes.wx')||'{}'));
-function wxKind(code,day){if(code>=71&&code<=77||code===85||code===86)return'snow';if(code>=51&&code<=67||code>=80&&code<=82||code>=95)return'rain';if(code<=1&&!day)return'fireflies';if(code===2||code===3)return'leaves';return null;}
+function wxKind(code,day){if(code>=95)return'storm';if(code>=71&&code<=77||code===85||code===86)return'snow';if(code>=51&&code<=67||code>=80&&code<=82||code>=95)return'rain';if(code<=1&&!day)return'fireflies';if(code===2||code===3)return'leaves';return null;}
 function wxFetch(){if(WX.busy||Date.now()-WX.at<30*60e3||!navigator.geolocation)return;WX.busy=true;
  navigator.geolocation.getCurrentPosition(async p=>{try{const la=p.coords.latitude.toFixed(1),lo=p.coords.longitude.toFixed(1);
   const j=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=weather_code,is_day`)).json();
@@ -3386,7 +3421,7 @@ $('#stu3d').onclick=()=>{set3D(!G.on);renderStudio();};
 const MSET=[['bright','Soft light',0,250,100],['key','Sun, moon or window light',0,250,100],['az','Comes from',0,359,null],['el','Height in the sky',10,80,null],['beam','Light rays',0,150,null],['dust','Floating dust',0,150,null],
  ['lamp','Lamp strength',0,250,100],['relief','Relief in the art',0,200,70],['bounce','Bounced color',0,250,100],['soft','Shadow softness',0,100,40],['glow','Glow around lights',0,250,100]];
 function renderMood(){const r=moodSrc(),m=moodNow(),np=srt().places.length;$('#stuPlaceRow').hidden=!snesOn();$('#stuPlace').value=PLC.cur?'here':'all';$('#stuPlaceN').textContent=PLC.cur?'This place has its own mood. The rest of the game keeps its own.':np?`${np} place${np>1?'s have their':' has its'} own mood.`:'';$('#stuMoods').innerHTML='';for(const[k,q]of Object.entries(MOODS)){const b=document.createElement('button');b.className='chipb'+(r.mood===k?' on':'');b.innerHTML=`<span>${q.i}</span>${q.n}`;b.onclick=()=>{stuPush();r.mood=k;r.set={};saveProfile();renderMood();};$('#stuMoods').appendChild(b);}
- const box=$('#stuSet');box.innerHTML='';for(const[k,n,lo,hi,df]of MSET){const v=r.set[k]??df??(k==='beam'||k==='dust'?Math.round(m[k]*100):Math.round(m[k])),l=document.createElement('label');l.className='sld';l.innerHTML=`<span>${n}</span><input type="range" min="${lo}" max="${hi}" value="${v}">`;
+ const box=$('#stuSet');box.innerHTML='';for(const[k,n,lo,hi,df]of r.mood==='storm'?[...STMSET,...MSET]:MSET){const v=r.set[k]??df??(k==='beam'||k==='dust'?Math.round(m[k]*100):Math.round(m[k])),l=document.createElement('label');l.className='sld';l.innerHTML=`<span>${n}</span><input type="range" min="${lo}" max="${hi}" value="${v}">`;
   const i=l.querySelector('input');let first=true;i.oninput=()=>{if(first){stuPush();first=false;}r.set[k]=+i.value;};i.onchange=()=>{first=true;saveProfile();};box.appendChild(l);}
  $('#stuGo').value=String(m.go|0);$('#stuTint').value=r.set.tint||rgbHex(Math.min(255,m.key[0]*160)|Math.min(255,m.key[1]*160)<<8|Math.min(255,m.key[2]*160)<<16);}
 $('#stuGo').onchange=e=>{stuPush();moodSrc().set.go=+e.target.value;saveProfile();};

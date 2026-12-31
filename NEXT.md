@@ -10,6 +10,7 @@ Written 30 December 2026. Start the next session by reading this file.
 - When the camera turns, the floor hidden behind objects and walls is filled in from matching floor nearby.
 - New tools in the Light studio's Paint tab: Wall base and 3D shape. In the Auto tab: Find walls, flames and water.
 - Settings, under Battery: Keep the screen awake while playing (`awakeTick`). On by default, and it lets go while a menu is open.
+- Thunderstorm: a mood in the Light studio, and a weather choice in Setup that works without Lighting. `stormTick` runs it, `gameFlash` spots the game's own lightning, `stormLight` adds the flash to the light. Strikes are limited to two pulses and kept apart on purpose, for people sensitive to flicker.
 
 ## Left to do, most useful first
 
