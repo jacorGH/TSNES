@@ -11,6 +11,9 @@ Written 30 December 2026. Start the next session by reading this file.
 - New tools in the Light studio's Paint tab: Wall base and 3D shape. In the Auto tab: Find walls, flames and water.
 - Settings, under Battery: Keep the screen awake while playing (`awakeTick`). On by default, and it lets go while a menu is open.
 - Thunderstorm: a mood in the Light studio, and a weather choice in Setup that works without Lighting. `stormTick` runs it, `gameFlash` spots the game's own lightning, `stormLight` adds the flash to the light. Strikes are limited to two pulses and kept apart on purpose, for people sensitive to flicker.
+- See-through layers such as clouds and mist lie on the scene in 3D (`veils`). Layers tab, See-through, sets it by hand and is saved as `depth.layers[n].veil`.
+- Match the scene turns into a thunderstorm while the game makes its own lightning (`ownStorm`).
+- Rain leaves the ground wet, with puddles that reflect lamps (`uWet`). New weather: fog (`fogDraw`). New light source: a full day every 24 minutes.
 
 ## Left to do, most useful first
 
@@ -19,11 +22,12 @@ Written 30 December 2026. Start the next session by reading this file.
    - Small pools, two tiles high or less, aren't recognized as water.
    - If the tile on top of a wall also shows up just below that wall, the top can stay flat. Paint it with Wall top to fix it.
    - It works best after walking around the room, because it learns the floor from where the character has stepped.
-3. Diagonal walls. Wall base follows level lines and steps, not slanted ones.
-4. Floors at different heights: ledges you can walk on top of, and bridges you can walk under.
-5. Turn a character with the camera, so its side or back shows. Right now the picture always faces you.
-6. Game Boy games have moods only, with no walls or shapes. Game Boy Advance has no lighting yet.
-7. Round shapes only look solid while Lighting is on. In plain 3D they are still flat cut-outs.
+3. Check See-through layers and storms against real games; so far they've only been tested on test cartridges.
+4. Diagonal walls. Wall base follows level lines and steps, not slanted ones.
+5. Floors at different heights: ledges you can walk on top of, and bridges you can walk under.
+6. Turn a character with the camera, so its side or back shows. Right now the picture always faces you.
+7. Game Boy games have moods only, with no walls or shapes. Game Boy Advance has no lighting yet.
+8. Round shapes only look solid while Lighting is on. In plain 3D they are still flat cut-outs.
 
 ## For whoever edits the code
 
