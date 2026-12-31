@@ -9,6 +9,7 @@ Written 30 December 2026. Start the next session by reading this file.
 - Pots, barrels and pillars can be spun into solids. Crates, tables, boulders, stairs and roofs have shapes too.
 - When the camera turns, the floor hidden behind objects and walls is filled in from matching floor nearby.
 - New tools in the Light studio's Paint tab: Wall base and 3D shape. In the Auto tab: Find walls, flames and water.
+- Settings, under Battery: Keep the screen awake while playing (`awakeTick`). On by default, and it lets go while a menu is open.
 
 ## Left to do, most useful first
 
