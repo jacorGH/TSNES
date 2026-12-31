@@ -193,6 +193,7 @@ body.stuplay #ctl{display:grid!important}body.stuplay.ov #ctl{display:block!impo
 @media (orientation:portrait){body.stu:not(.stuplay) #studio{max-height:max(46dvh,calc(100dvh - 100vw / var(--arn) - env(safe-area-inset-top) - 14px))}body.stu:not(.stuplay).ovp #stage{padding-top:env(safe-area-inset-top)}}
 #edlit{border-radius:8px;image-rendering:pixelated;touch-action:none;background:#1a1721}
 #edVals{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.val{min-width:34px;height:34px;border-radius:8px;border:2px solid #fff;box-shadow:0 0 0 1px #0003;color:#fff;font-weight:700;text-shadow:0 1px 2px #000}.val.on{box-shadow:0 0 0 3px var(--ink)}
+@media(max-width:350px){#studio .stuTop{gap:4px}#studio .stuTop .btn{padding:8px 7px}#studio .stuTop .ib{width:33px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -574,8 +575,10 @@ body.stuplay #ctl{display:grid!important}body.stuplay.ov #ctl{display:block!impo
   <div data-sp="paint" hidden>
    <div class="chips" id="stuBr"></div>
    <p class="note" id="stuHint"></p>
-   <div class="row"><label>Brush <select id="stuSize"><option value="0">Small</option><option value="1">Medium</option><option value="2">Large</option></select></label><label class="ck"><input type="checkbox" id="stuX" checked> Color what’s painted</label></div>
+   <div id="stuShapeBox" hidden><div class="chips" id="stuShapes"></div><p class="note" id="stuShapeN"></p><label class="sld"><span>Height: <b id="stuShapeHN"></b></span><input type="range" id="stuShapeH" min="0" max="28" step="1"></label></div>
+   <div class="row"><label id="stuSizeRow">Brush <select id="stuSize"><option value="0">Small</option><option value="1">Medium</option><option value="2">Large</option></select></label><label class="ck"><input type="checkbox" id="stuX" checked> Color what’s painted</label></div>
    <label class="sld"><span>Wall height: <b id="stuWallN"></b></span><input type="range" id="stuWall" min="0" max="40" step="2"></label>
+   <label class="sld"><span>Walls lean back in 3D: <b id="stuLeanN"></b></span><input type="range" id="stuLean" min="0" max="100" step="5"></label>
    <p class="note">Painting marks the tile itself, so every copy of it in the game changes with one stroke. For single pixels, open a tile or character in Tools, Pick, Edit, and paint its Height, Glow and Shine layers.</p>
   </div>
   <div data-sp="lamps" hidden>
@@ -592,8 +595,8 @@ body.stuplay #ctl{display:grid!important}body.stuplay.ov #ctl{display:block!impo
   </div>
   <div data-sp="layers" hidden><p class="note" id="stuLayN"></p><div class="list" id="stuLay"></div></div>
   <div data-sp="auto" hidden>
-   <p class="note"><b>On its own:</b> finds flames and water in this scene by their color.</p>
-   <div class="row"><button class="btn main" id="stuAuto">Find flames and water</button></div>
+   <p class="note"><b>On its own:</b> finds walls by the line where they meet the floor, and flames and water by their color.</p>
+   <div class="row"><button class="btn main" id="stuAuto">Find walls, flames and water</button></div>
    <p class="note"><b>With any AI chat, free ones included:</b> the app describes this screen tile by tile. The AI works out which tiles are walls, wall tops, water, lights and objects, picks a mood, and you paste its answer back. Best with an AI that can also look at the screenshot.</p>
    <div class="row"><button class="btn main" id="stuAsk">Copy prompt for this scene</button></div>
    <div id="stuPromptBox" hidden><textarea id="stuPrompt" readonly style="min-height:70px"></textarea></div>
@@ -939,7 +942,7 @@ async function restoreGame(b){const body=await unwrap(MAGIC.game,b),n=new DataVi
 // Mod packs: everything you've built for a game except the game itself. They apply only to someone's own copy.
 const PACK_KEYS=['tiles','colors','depth','light','fx','actions','watches','cheats','walk','achievements','tr','rt'];
 function packSummary(p){const d=p.depth||{},n=o=>Object.keys(o||{}).length,pl=(k,w)=>`${k} ${w}${k>1?'s':''}`,out=[];
- if(n(p.tiles))out.push(pl(n(p.tiles),'tile edit'));if(p.colors?.length)out.push(pl(p.colors.length,'recolor'));const tags=n(d.stand)+n(d.glow)+n(d.water)+n(d.tiles)+n(d.flat)+n(d.wall)+n(d.top)+n(d.shine);if(tags)out.push(pl(tags,'depth and light tag'));if(n(d.maps))out.push(pl(n(d.maps),'sculpted tile'));
+ if(n(p.tiles))out.push(pl(n(p.tiles),'tile edit'));if(p.colors?.length)out.push(pl(p.colors.length,'recolor'));const tags=n(d.stand)+n(d.glow)+n(d.water)+n(d.tiles)+n(d.flat)+n(d.wall)+n(d.top)+n(d.shine)+n(d.solid);if(tags)out.push(pl(tags,'depth and light tag'));if(n(d.maps))out.push(pl(n(d.maps),'sculpted tile'));
  if(p.rt&&(p.rt.mood!=='auto'||n(p.rt.set)))out.push('a lighting mood');if(p.rt?.places?.length)out.push(pl(p.rt.places.length,'place mood'));if(p.rt?.lights?.length)out.push(pl(p.rt.lights.length,'lamp'));
  if(p.light&&p.light.source!=='off')out.push('lighting');if(p.fx&&p.fx.mode!=='off')out.push('weather');
  if(p.achievements?.length)out.push(pl(p.achievements.length,'achievement'));if(p.tr&&Object.keys(p.tr.lines||{}).length)out.push(pl(Object.keys(p.tr.lines).length,'translated line'));
@@ -958,8 +961,8 @@ async function openPack(b){const p=JSON.parse(dec(await unwrap(MAGIC.pack,b)));i
   if(!confirm(`“${p.title}” was made for a different copy of ${p.game.name} than yours. Apply it to ${near.name} anyway? Some edits may not line up.`))return;target=near;}
  if(!confirm(`Apply “${p.title}”${p.author?' by '+p.author:''} to ${target.name}?\n\nIt adds ${p.summary}. Your own changes stay, unless the pack changes the same thing.`))return;
  const cur=game&&game.id===target.id?game.profile:normProfile(await DB.get('data','prof:'+target.id),target.name),d=p.data||{};
- Object.assign(cur.tiles,d.tiles||{});for(const k of['tiles','stand','flat','glow','water','wall','top','shine','maps','layers'])Object.assign(cur.depth[k],d.depth?.[k]||{});
- if(d.rt){const same=q=>cur.rt.lights.some(o=>JSON.stringify(o.a)===JSON.stringify(q.a));cur.rt.lights.push(...(d.rt.lights||[]).filter(q=>!same(q)));if(d.rt.mood&&(d.rt.mood!=='auto'||Object.keys(d.rt.set||{}).length)){cur.rt.mood=d.rt.mood;cur.rt.set={...d.rt.set};}if(d.rt.wallH)cur.rt.wallH=d.rt.wallH;if(d.rt.lantern)cur.rt.lantern=true;for(const q of d.rt.places||[])if(!cur.rt.places.some(o=>String(o.k)===String(q.k)))cur.rt.places.push(q);}
+ Object.assign(cur.tiles,d.tiles||{});for(const k of['tiles','stand','flat','glow','water','wall','top','shine','maps','solid','layers'])Object.assign(cur.depth[k],d.depth?.[k]||{});
+ if(d.rt){const same=q=>cur.rt.lights.some(o=>JSON.stringify(o.a)===JSON.stringify(q.a));cur.rt.lights.push(...(d.rt.lights||[]).filter(q=>!same(q)));if(d.rt.mood&&(d.rt.mood!=='auto'||Object.keys(d.rt.set||{}).length)){cur.rt.mood=d.rt.mood;cur.rt.set={...d.rt.set};}if(d.rt.wallH)cur.rt.wallH=d.rt.wallH;if(d.rt.lean!=null&&d.rt.lean!==RTDEF.lean)cur.rt.lean=d.rt.lean;if(d.rt.lantern)cur.rt.lantern=true;for(const q of d.rt.places||[])if(!cur.rt.places.some(o=>String(o.k)===String(q.k)))cur.rt.places.push(q);}
  if(d.depth&&'overlay'in d.depth&&d.depth.overlay!==null)cur.depth.overlay=d.depth.overlay;
  if(d.colors?.length)cur.colors=d.colors;if(d.depth?.style)cur.depth.style=d.depth.style;if(d.light&&d.light.source!=='off')cur.light=d.light;if(d.fx&&d.fx.mode!=='off')cur.fx=d.fx;if(d.walk)Object.assign(cur.walk,d.walk);
  const addU=(arr,items,key)=>{for(const it of items||[])if(!arr.some(x=>x[key]===it[key]))arr.push(it);};
@@ -1018,7 +1021,7 @@ async function startNow(id){const meta=lib.find(g=>g.id===id);if(!meta)return;co
  P.sram=M._s9x_sram();fps=M._s9x_fps();
  meta.played=Date.now();DB.put('data','lib',lib);
  game={id,sys,name:meta.name,profile:normProfile(await DB.get('data','prof:'+id),meta.name)};
- if(STU.on)studioClose();RT.reset=true;G.capAuto=0;TC.hot.fill(0);SIB.clear();SPL.clear();for(const k of[2,4,8])TC[k].his=new Array(TC[k].his.length);PLC.cur=null;STU.live.clear();STU.lamp=-1;STU.lan=null;
+ if(STU.on)studioClose();RT.reset=true;G.capAuto=0;TC.hot.fill(0);SIB.clear();SPL.clear();for(const k of[2,4,8])TC[k].his=new Array(TC[k].his.length);PLC.cur=null;WALKED.clear();BFC.clear();WBM.clear();STU.live.clear();STU.lamp=-1;STU.lan=null;
  document.body.dataset.sys=sys;$('#title').textContent=game.name;$('#empty').hidden=true;applyPreset(rom);applyEnh();PZ.z=1;pzApply();
  ACH.grace=frameNo+180;GH.p=null;GH.mode=null;CH.active=null;TR.q=[];TR.batch=null;TR.cur=null;$('#trBox').hidden=true;$('#chalBanner').hidden=true;$('#raceChip').hidden=true;$('#ghost').hidden=true;setTimeout(()=>{if(S.replay)rpOn(true);},500);
  // SNES-only tools (3D, tile editing, tap to walk) step aside for handheld games, and come back for SNES ones.
@@ -1030,7 +1033,7 @@ async function startNow(id){const meta=lib.find(g=>g.id===id);if(!meta)return;co
 
 /* ---------- game data (profile) ---------- */
 function normProfile(p,name){p=p||{};return{v:1,name:p.name||name,actions:p.actions||[],walk:Object.assign({layer:0,diagonal:true},p.walk),
- watches:p.watches||[],cheats:p.cheats||[],tiles:p.tiles||{},sheets:p.sheets||[],colors:p.colors||[],depth:{style:p.depth?.style||'top',tiles:p.depth?.tiles||{},stand:p.depth?.stand||{},flat:p.depth?.flat||{},glow:p.depth?.glow||{},water:p.depth?.water||{},wall:p.depth?.wall||{},top:p.depth?.top||{},shine:p.depth?.shine||{},maps:p.depth?.maps||{},layers:p.depth?.layers||{},overlay:p.depth?.overlay??(p.depth?.flatBG3?[2]:null)},light:Object.assign({source:'off',addr:'',max:24},p.light),rt:Object.assign({},RTDEF,p.rt,{lights:(p.rt?.lights||[]).slice(),set:Object.assign({},p.rt?.set),places:(p.rt?.places||[]).slice()}),
+ watches:p.watches||[],cheats:p.cheats||[],tiles:p.tiles||{},sheets:p.sheets||[],colors:p.colors||[],depth:{style:p.depth?.style||'top',tiles:p.depth?.tiles||{},stand:p.depth?.stand||{},flat:p.depth?.flat||{},glow:p.depth?.glow||{},water:p.depth?.water||{},wall:p.depth?.wall||{},top:p.depth?.top||{},shine:p.depth?.shine||{},maps:p.depth?.maps||{},solid:p.depth?.solid||{},layers:p.depth?.layers||{},overlay:p.depth?.overlay??(p.depth?.flatBG3?[2]:null)},light:Object.assign({source:'off',addr:'',max:24},p.light),rt:Object.assign({},RTDEF,p.rt,{lights:(p.rt?.lights||[]).slice(),set:Object.assign({},p.rt?.set),places:(p.rt?.places||[]).slice()}),
  fx:Object.assign({mode:'off',addr:''},p.fx),packs:p.packs||[],gestures:Object.assign({talk:['A'],menu:['X'],tool:['Y'],back:['B']},p.gestures),
  controls:Object.assign({preset:'none',rotate:['A'],rotate2:['B'],drop:['Down'],cell:8,jump:['B'],attack:['Y'],tilt:false},p.controls),layout:p.layout||{},notes:p.notes||'',enh:Object.assign({},p.enh),presetDone:!!p.presetDone,
  achievements:p.achievements||[],chBest:p.chBest||{},tr:Object.assign({on:false,lang:'English',auto:false},p.tr,{lines:Object.assign({},p.tr?.lines)})};}
@@ -1161,12 +1164,12 @@ function composeGB(){const s=gbSnap(),H=G.H=logical.h,W=G.W=logical.w,vw=M._s9x_
   if(card&&shown)Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1,ft:y1,shadow:1,z:0}),G.cards.push(card);}
  let any=false;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*256+x,nv=nat(x,y),ov=inWin(x,y);let h4=0;
-  if(own[i]){if(S.stand||!G.on)hole[i]=1;else h4=14;}if(rt){const j=i*4;ex[j]=ex[j+1]=ex[j+2]=0;ex[j+3]=h4;}
+  if(own[i]){if(S.stand||!G.on)hole[i]=1;else h4=14;}if(rt){const j=i*4;ex[j]=ex[j+1]=ex[j+2]=ex[j+3]=0;}
   G.h[i]=h4*k/4;px[i]=(nv|h4<<24)>>>0;ov32[i]=ov?(nv|0xff000000)>>>0:0;aux[i*2]=aux[i*2+1]=0;if(ov)any=true;}
  // Ground under a standing character continues from just below it.
  for(let x=0;x<W;x++){let last=-1;for(let y=H-1;y>=0;y--){const i=y*256+x;if(hole[i]){if(last>=0){px[i]=px[last];hole[i]=0;}}else last=i;}
   last=-1;for(let y=0;y<H;y++){const i=y*256+x;if(hole[i]&&last>=0)px[i]=px[last];else if(!hole[i])last=i;}}
- seatCards(H,rt);G.hasOv=any;}
+ if(rt){G.gt.fill(0);groundMap(H);}seatCards(H,rt);G.hasOv=any;}
 // Game Boy text: the window layer sliding up across the whole width as a box (a short status bar doesn't count).
 function gbTextTick(){if(!(S.fastText>1||G.on&&S.talkFlat)||!gbOn())return;const w=gbWin(gbSnap()),was=TX.on;TX.on=!!w&&w.x<=8&&144-w.y>=40&&w.y>0;if(was!==TX.on)badge();}
 
@@ -1540,7 +1543,7 @@ function renderTiles(){const box=$('#tileList');box.innerHTML='';if(!game)return
 
 /* ---------- 3D depth view: layers and sprites lifted by drawing order, colors from the real frame ---------- */
 const G={rafN:0,W:256,on:false,gl:null,u:{},u2:{},H:224,ax:1,oy:0,ot:0,py:0,pt:0,zoom:1,tint:[1,1,1],hasOv:false,base:null,ovl:new Uint8Array(256*240*4),cgl:new Uint32Array(256),
- flatK:0,fS:[0,1,2,3].map(()=>new Uint8Array(256*240)),eS:[0,1,2,3].map(()=>new Uint8Array(256*240)),obE:new Uint8Array(256*240),ex:new Uint8Array(256*240*4),kd:new Uint8Array(256*240),eL:new Uint8Array(256),aL:new Uint8Array(256),held:0,hk:1,anyFx:null,pickH:null,capAuto:0,boxL:new Uint8Array(240),boxR:new Uint8Array(240),aux:new Uint8Array(256*240*2),glows:[],glowSeen:new Set(),sun:{D:[.2,.6],L:.3,A:.3,K:.1,dark:0},obS:new Uint8Array(256*240),code:new Uint16Array(256*240),pm:new Uint8Array(256*240),
+ flatK:0,fS:[0,1,2,3].map(()=>new Uint8Array(256*240)),eS:[0,1,2,3].map(()=>new Uint8Array(256*240)),obE:new Uint8Array(256*240),ex:new Uint8Array(256*240*4),gt:new Uint8Array(256*304*2),bo:new Uint8Array(256*240),miss:new Uint8Array(256*240),un:new Uint8Array(256*240*4),hasUn:false,behind:false,sl:1,kd:new Uint8Array(256*240),eL:new Uint8Array(256),aL:new Uint8Array(256),held:0,hk:1,anyFx:null,pickH:null,capAuto:0,boxL:new Uint8Array(240),boxR:new Uint8Array(240),aux:new Uint8Array(256*240*2),glows:[],glowSeen:new Set(),sun:{D:[.2,.6],L:.3,A:.3,K:.1,dark:0},obS:new Uint8Array(256*240),code:new Uint16Array(256*240),pm:new Uint8Array(256*240),
  hole:new Uint8Array(256*240),vis:new Uint8Array(256*240),rowOv:new Uint8Array(240),standIdx:new Uint8Array(128),cards:[],pack:{x:0,y:0,rh:0},
  atlas:new Uint8Array(512*512*4),cardData:new Float32Array(64*8),u3:{},u4:{},fbW:0,fbH:0,
  rl:new Uint8Array(2048),wl:new Int8Array(2048),rl2:new Uint8Array(2048),wl2:new Int8Array(2048),cg:[0,1,2,3].map(()=>new Uint8Array(256*240)),obC:new Uint8Array(256*240),M:null,inv:null,memo:new Map(),rgba:new Uint8Array(256*240*4),h:new Float32Array(256*240),
@@ -1637,7 +1640,7 @@ const orderFor=s=>{const m=s.R[5]&7;return m===0?ORDER[0]:m===1?ORDER[s.R[5]&8?'
 // Per-tile data from the game file (height, walls, glow, water, shine, painted maps), found by each tile's original fingerprint.
 // Looked up once per tile, then again only when that tile's video memory or the game file changes.
 function keyAt(s,wa,bpp){const h=bpp+':'+hex(fnv(s.V,wa*2,bpp*8)),e=PT.vmap.get(h);return e?e.key:h;}
-const FXI=new Map(),FXK=['tiles','stand','flat','glow','water','wall','top','shine','maps'];
+const FXI=new Map(),FXK=['tiles','stand','flat','glow','water','wall','top','shine','maps','solid'];
 const mapOf=t=>{const a=new Uint8Array(64);for(let i=0;i<64;i++)a[i]=parseInt(t[i]||'0',36)||0;return a;};
 function fxDirty(){G.fxv=(G.fxv|0)+1;FXI.clear();G.anyFx=null;for(const k of[2,4,8])TC[k].inf.fill(undefined);}
 function anyFx(){if(G.anyFx==null){const d=game.profile.depth;G.anyFx=FXK.some(k=>{for(const _ in d[k])return true;return false;});}return G.anyFx;}
@@ -1652,11 +1655,11 @@ const SPL=new Map();
 function sprLink(s,sps){const now=new Map();for(const sp of sps){const p=SPL.get(sp.i);now.set(sp.i,{...sp,t:p&&p.pal===sp.pal?p.t:frameNo});if(!p||p.pal!==sp.pal||p.w!==sp.w||p.h!==sp.h||Math.abs(p.x-sp.x)>10||Math.abs(p.y-sp.y)>10||p.c===sp.c&&p.n===sp.n)continue;
   if(frameNo-p.t<20)continue;for(let y=0;y<sp.h/8;y++)for(let x=0;x<sp.w/8;x++){const a=objWA(p,x,y),b=objWA(sp,x,y);if(readTile(s.V,a,4).some(v=>v)&&readTile(s.V,b,4).some(v=>v))sibLink(keyAt(s,a,4),keyAt(s,b,4));}}
  SPL.clear();for(const[i,v]of now)SPL.set(i,v);}
-function fxOf(key){let q=FXI.get(key);if(q!==undefined)return q;q=fxOwn(key);if(SIB.has(key))for(const k of SIB.get(key)){const o=k!==key&&fxOwn(k);if(!o)continue;const g=o.g||(o.gm?1:0);if(!q){q={...o,hm:null,gm:null,sm:null,cm:null,g};continue;}
+function fxOf(key){let q=FXI.get(key);if(q!==undefined)return q;q=fxOwn(key);if(SIB.has(key))for(const k of SIB.get(key)){const o=k!==key&&fxOwn(k);if(!o)continue;const g=o.g||(o.gm?1:0);if(!q){q={...o,hm:null,gm:null,sm:null,cm:null,wm:null,g};continue;}
   if(!(q.f&15))q.f|=o.f&15;if(!(q.f>>5))q.f|=o.f&224;if(!q.g&&!q.gm&&!(q.f&16)){q.g=g;q.f|=o.f&16;}if(!q.b)q.b=o.b;}FXI.set(key,q);return q;}
 function fxOwn(key){const d=game.profile.depth,m=d.maps[key],g=d.glow[key],b=d.tiles[key]||0,
   f=(d.stand[key]?1:0)|(d.water[key]?2:0)|(d.wall[key]?4:0)|(d.top[key]?8:0)|(g===0?16:0)|Math.min(7,d.shine[key]|0)<<5;
- return b||f||g||m||d.flat[key]?{b,f,g:g?1:0,hm:m&&m.h?mapOf(m.h):null,gm:m&&m.g?mapOf(m.g).map(v=>Math.min(254,v*28)):null,sm:m&&m.s?mapOf(m.s):null,cm:m&&m.c?mapOf(m.c):null,flat:!!d.flat[key]}:null;}
+ return b||f||g||m||d.flat[key]||d.solid[key]?{b,f,g:g?1:0,hm:m&&m.h?mapOf(m.h):null,gm:m&&m.g?mapOf(m.g).map(v=>Math.min(254,v*28)):null,sm:m&&m.s?mapOf(m.s):null,cm:m&&m.c?mapOf(m.c):null,wm:m&&m.w?mapOf(m.w):null,sh:d.solid[key]|0,flat:!!d.flat[key]}:null;}
 function infoAt(s,wa,bpp){const c=TC[bpp],ti=(wa*2)/(bpp*8)|0;let q=c.inf[ti];if(q===undefined){const k=keyAt(s,ti*bpp*4,bpp);slotSeen(c,ti,k);q=c.inf[ti]=fxOf(k);}return q;}
 // Decoded-tile cache for the 3D view: each 8×8 tile is decoded once and redone only when its video memory changes.
 const TC={2:{d:new Uint8Array(4096*64),ok:new Uint8Array(4096),inf:new Array(4096),his:new Array(4096)},4:{d:new Uint8Array(2048*64),ok:new Uint8Array(2048),inf:new Array(2048),his:new Array(2048)},8:{d:new Uint8Array(1024*64),ok:new Uint8Array(1024),inf:new Array(1024),his:new Array(1024)},sh:new Uint8Array(65536),fresh:false,hot:new Uint8Array(4096),at:new Int32Array(4096)};
@@ -1680,7 +1683,7 @@ function opBG(s,b,H,inf){const bg=b.bg,op=G.bg[bg],bst=G.bgB[bg],cga=G.cg[bg],fl
      if(old&&(i0&&i0.g||i1&&i1.g)){const ox=sx-(x%ts),oy=sy-(y%ts),gk=(oy+32)*1024+ox+32;if(!G.glowSeen.has(gk)){G.glowSeen.add(gk);G.glows.push(ox+ts/2,oy+ts/2);}}}}
    const k=x%ts,h=k>>3,kk=hf?7-(k&7):k&7,c=D[(h?o1:o0)+kk];
    if(c){const i=sy*256+sx;op[i]=pr;const ci=(cgb+c)&255;cga[i]=ci;const q=h?i1:i0;
-    if(q){const t=r8+kk;bst[i]=q.b+(q.hm?q.hm[t]:0);fl[i]=(q.sm?q.f&31|Math.min(7,q.sm[t])<<5:q.f)&(q.cm&&!q.cm[t]?254:255);em[i]=q.gm?q.gm[t]:q.g?eL[ci]:0;}}}}}
+    if(q){const t=r8+kk;bst[i]=q.b+(q.hm?q.hm[t]:0);fl[i]=(q.sm?q.f&31|Math.min(7,q.sm[t])<<5:q.f)&(q.cm&&!q.cm[t]?254:255);if(q.wm){const v=q.wm[t];fl[i]=fl[i]&227|(v===1?12:v===2?24:v===3?20:fl[i]&16);}em[i]=q.gm?q.gm[t]:q.g?eL[ci]:0;}}}}}
 function opOBJ(s,sps,H,inf){const ob=G.ob,bb=G.obB,oc=G.obC,os=G.obS,oe=G.obE,V=s.V,D=TC[4].d,eL=G.eL,aL=G.aL;ob.fill(0);bb.fill(0);os.fill(0);oe.fill(0);
  for(let k=sps.length-1;k>=0;k--){const sp=sps[k],st=G.standIdx[sp.i];for(let y=0;y<sp.h;y++){const Y=sp.y+y;if(Y<0||Y>=H)continue;const py=sp.vf?sp.h-1-y:y;
   for(let x=0;x<sp.w;x++){const X=sp.x+x;if(X<0||X>=256)continue;const px=sp.hf?sp.w-1-x:x,wa=objWA(sp,px>>3,py>>3),t=(py&7)*8+(px&7),c=D[tcGet(V,wa,4)+t];
@@ -1726,9 +1729,13 @@ const palN=new Uint16Array(128);
 function coldPals(s,grp){const V=s.V,D=TC[4].d,aL=G.aL,cgl=G.cgl;palN.fill(0);let hot=false;for(const sp of grp){for(let c=1;c<16&&!hot;c++)hot=aL[128+sp.pal*16+c]>0;}if(!hot)return 0;
  for(const sp of grp)for(let cy=0;cy<sp.h/8;cy++)for(let cx=0;cx<sp.w/8;cx++){const o=tcGet(V,objWA(sp,cx,cy),4);for(let i=0;i<64;i++)palN[sp.pal*16+D[o+i]]++;}
  let cold=0;for(let p=0;p<8;p++){let px=0,au=0,og=0,ye=0;for(let c=1;c<16;c++){const n=palN[p*16+c],i=128+p*16+c;px+=n;if(!n||!aL[i])continue;au+=n;const v=cgl[i],r=v&255,g=v>>8&255;if(r>204&&g<r*.64)og+=n;else if(g>r*.68)ye+=n;}if(au&&(og<4||ye<4||au<px*.35))cold|=1<<p;}return cold;}
+// Two characters that touch share one card, but each should cast its own shadow: split the card into its side-by-side pieces.
+function cardParts(grp){const L=[];for(const sp of grp){const o=L.find(q=>q.pal===sp.pal&&sp.x<=q.x1+1&&q.x0<=sp.x+sp.w+1&&sp.y<=q.y1+1&&q.y0<=sp.y+sp.h+1);if(o){o.x0=Math.min(o.x0,sp.x);o.y0=Math.min(o.y0,sp.y);o.x1=Math.max(o.x1,sp.x+sp.w);o.y1=Math.max(o.y1,sp.y+sp.h);}else L.push({pal:sp.pal,x0:sp.x,y0:sp.y,x1:sp.x+sp.w,y1:sp.y+sp.h});}
+ for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],ov=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0);if(ov<Math.min(a.x1-a.x0,b.x1-b.x0)*.5)continue;a.x0=Math.min(a.x0,b.x0);a.y0=Math.min(a.y0,b.y0);a.x1=Math.max(a.x1,b.x1);a.y1=Math.max(a.y1,b.y1);L.splice(j,1);j=i;}
+ return L.length>1?L.map(q=>({x:q.x0,y:q.y0,w:q.x1-q.x0,h:q.y1-q.y0})):null;}
 // The game already knows what covers a character: a roof, wall, post or treetop drawn over the sprite.
 // Any sprite pixel the real picture hides stays hidden on the standing card, so walking behind things works like the original.
-function paintSpriteCards(s,H){const V=s.V,D=TC[4].d,cgl=G.cgl,WL=G.wl,code=G.code,oe=G.obE,obC=G.obC;G.held=0;
+function paintSpriteCards(s,H,inf){const V=s.V,D=TC[4].d,cgl=G.cgl,WL=G.wl,code=G.code,oe=G.obE,obC=G.obC;G.held=0;
  for(const{grp,x0,y0,y1,w,h,card}of G.groups){let shown=0,hidden=0,low=y0;const cold=coldPals(s,grp);
   for(const sp of[...grp].sort((a,b)=>b.i-a.i)){for(let y=0;y<sp.h;y++){const py=sp.vf?sp.h-1-y:y,Y=sp.y+y;for(let x=0;x<sp.w;x++){const px=sp.hf?sp.w-1-x:x,X=sp.x+x,
    c=D[tcGet(V,objWA(sp,px>>3,py>>3),4)+(py&7)*8+(px&7)];if(!c)continue;const on=X>=0&&X<256&&Y>=0&&Y<H,i=Y*256+X;
@@ -1736,16 +1743,16 @@ function paintSpriteCards(s,H){const V=s.V,D=TC[4].d,cgl=G.cgl,WL=G.wl,code=G.co
    const ci=128+sp.pal*16+c;let e=on&&obC[i]===ci?oe[i]:0;if(e&1&&cold>>sp.pal&1)e=0;cardPx(card,(card.ay+Y-y0)*512+card.ax+X-x0,cgl[ci],e);shown++;if(Y+1>low)low=Y+1;}}}
   if(!shown)continue;
   // feet = the lowest solid pixel, so empty rows under a sprite don't push it off its own shadow
-  card.px=shown;card.ft=Math.min(y1,Math.max(y0+4,low));Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1,shadow:hidden<shown?1:0,hidden:hidden/(shown+hidden)});cardDone(card,true);}}
+  card.px=shown;card.ft=Math.min(y1,Math.max(y0+4,low));Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1,shadow:hidden<shown?1:0,hidden:hidden/(shown+hidden),parts:grp.length>1?cardParts(grp):null});cardDone(card,true);if(inf&&rtOn()&&G.on&&grp.some(sp=>inf(s,objWA(sp,0,sp.h>>4),4)?.sh===1))card.rd=roundOf(card);}}
 // Props: background tiles marked "stands up" (trees, fences, signs) are grouped into pieces and stood up the same way.
-function standProps(H,nat){const vis=G.vis,cgl=G.cgl,stack=[];vis.fill(0);
- for(let bg=0;bg<4;bg++){if(!G.bgOn[bg])continue;const st=G.fS[bg],op=G.bg[bg];
+function standProps(s,H,nat,inf){const vis=G.vis,cgl=G.cgl,stack=[];vis.fill(0);
+ for(let bg=0;bg<4;bg++){if(!G.bgOn[bg])continue;const st=G.fS[bg],op=G.bg[bg],bi=bgInfo(s,bg),round=pts=>{let k=0;for(let i=0;i<5;i++){const p=pts[Math.floor((i+.5)/5*pts.length)],t=bgEntry(s,bi,p&255,p>>8);if(inf(s,t.wa,bi.bpp)?.sh===1)k++;}return k>=3;};
   for(let i0=0;i0<256*H;i0++){if(!(st[i0]&1)||!op[i0]||vis[i0])continue;const pts=[];stack.push(i0);vis[i0]=1;let x0=255,y0=H,x1=0,y1=0;
    while(stack.length){const i=stack.pop(),x=i&255,y=i>>8;pts.push(i);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
     for(let dy=-3;dy<=3;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-3;dx<=3;dx++){const xx=x+dx;if(xx<0||xx>255)continue;const j=yy*256+xx;if(!vis[j]&&st[j]&1&&op[j]){vis[j]=1;stack.push(j);}}}}
    const w=x1-x0+1,h=y1-y0+1;if(pts.length<12||w>160||h>160)continue;const card=cardAlloc(w,h);if(!card)continue;
    for(const i of pts){G.pm[i]|=1<<bg;const x=i&255,y=i>>8,front=G.wl[G.code[i]]===bg;cardPx(card,(card.ay+y-y0)*512+card.ax+x-x0,front?nat(i):cgl[G.cg[bg][i]],G.eS[bg][i]);}
-   Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1+1,ft:y1+1,shadow:1});cardDone(card);}}}
+   Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1+1,ft:y1+1,shadow:1});cardDone(card);if(rtOn()&&G.on&&round(pts))card.rd=roundOf(card);}}}
 const backX=new Uint8Array(256);
 const LAYDEF={h:0,off:0,raw:0};   // per console layer: extra height, hidden, unlit
 const layOf=b=>game.profile.depth.layers[b]||LAYDEF;
@@ -1768,8 +1775,8 @@ function compose3D(){G.W=256;const s=snap(),H=G.H=logical.h,vw=M._s9x_vw(),vh=M.
  if(ord){let acc=0,cnt=0;const lum=v=>(v&255)+(v>>8&255)+(v>>16&255);
   for(let i=7;i<256*H;i+=53){const w=G.wl[code[i]];if(w<0||w>3||ovm>>w&1||G.boxR[i>>8])continue;const d=lum(cgl[G.cg[w][i]]);if(d<60)continue;acc+=lum(nat(i))/d;cnt++;}
   const br=cnt>8?Math.min(1.15,acc/cnt):1;if(Math.abs(br-1)>.03)for(let i=0;i<256;i++){const v=cgl[i];cgl[i]=Math.min(255,(v&255)*br|0)|Math.min(255,(v>>8&255)*br|0)<<8|Math.min(255,(v>>16&255)*br|0)<<16;}}
- paintSpriteCards(s,H);
- G.pm.fill(0);if(hd&&fx&&ord)standProps(H,nat);
+ paintSpriteCards(s,H,fx);
+ G.pm.fill(0);if(hd&&fx&&ord)standProps(s,H,nat,fx);
  const RL=G.rl,WL=G.wl,RL2=G.rl2,WL2=G.wl2,hole=G.hole,aux=G.aux,ex=G.ex,kd=G.kd,aL=G.aL,xr=STU.x&&STU.on&&!STU.play&&STU.tab==='paint';let any=false,walls=0,lbk=-1;hole.fill(0);
  for(let y=0;y<H;y++){let bk=-1,nb=0;for(let x=0;x<256;x++){const i=y*256+x,nv=nat(i);let h4=0,col=nv,ovp=0,win=-1,em=0,mt=0,un=0,kk=0;
    if(ord){let c=code[i];const orig=WL[c];let dec=false,gone=false;
@@ -1781,40 +1788,77 @@ function compose3D(){G.W=256;const s=snap(),H=G.H=logical.h,vw=M._s9x_vw(),vh=M.
      if(w2>=0){h4=RL2[c]*RS6+(w2===4?G.obB[i]*4:fx?G.bgB[w2][i]*4:0)+lh[w2];col=w2===4?cgl[G.obC[i]]:cgl[G.cg[w2][i]];}else{col=cgl[0];un=255;}}
     else if(w>=0){win=w;h4=RL[c]*RS6+(w===4?G.obB[i]*4:fx?G.bgB[w][i]*4:0)+lh[w];if(dec)col=w===4?cgl[G.obC[i]]:cgl[G.cg[w][i]];}
     else if(dec&&!gone&&pm)hole[i]=1;else{if(gone)col=cgl[0];else if(dec)backX[nb++]=x;else bk=nv;un=255;}
-    if(win>=0){un=raw[win];if(win===4)em=G.obE[i];else{const f=fx?G.fS[win][i]:0;if(f){mt=f&2?200:(f>>5)*18;kk=f&12;if(kk)walls=1;
-        if(xr){const t=f&2?0xffb040:f&4?0x4060ff:f&8?0xff60c0:f&1?0x40d060:0;if(t)col=(col>>1&0x7f7f7f)+(t>>1&0x7f7f7f);}}
+    if(win>=0){un=raw[win];if(win===4)em=G.obE[i];else{const f=fx?G.fS[win][i]:0;if(f){mt=f&2?200:(f>>5)*18;kk=(f&28)===24?40:(f&28)===20?72:f&12;if(kk){walls=1;G.bo[i]=G.bgB[win][i];}
+        if(xr){const t=f&2?0xffb040:kk&4?0x4060ff:kk&8?0xff60c0:f&1?0x40d060:0;if(t)col=(col>>1&0x7f7f7f)+(t>>1&0x7f7f7f);}}
       em=fx?G.eS[win][i]:0;if(em>24&&kk&4)un=un||64;if(!em&&auto&&!(f&16))em=aL[G.cg[win][i]];if(xr&&em>24)col=(col>>1&0x7f7f7f)+0x187878;if(xr&&fx&&G.bgB[win][i]&&!f)col=(col>>1&0x7f7f7f)+0x606020;}}}
    if(h4>255)h4=255;else if(h4<0)h4=0;G.h[i]=h4*k/4;px[i]=(col|h4<<24)>>>0;ov32[i]=ovp?(nv|0xff000000)>>>0:0;if(ovp)any=true;kd[i]=win>=0&&win<4&&(em>40||fx&&!rt&&aL[G.cg[win][i]]>40)?kk|16:kk;
-   if(rt){const j=i*4;ex[j]=em;ex[j+1]=mt;ex[j+2]=un;ex[j+3]=h4;}
+   if(rt){const j=i*4;ex[j]=em;ex[j+1]=mt;ex[j+2]=un;ex[j+3]=0;}
    else{aux[i*2]=0;aux[i*2+1]=mt===200&&S.waterFx?255:0;}}
   // Behind a character with only the empty backdrop below: use the backdrop's color on that row, so skies that shade downward stay smooth.
   if(bk>=0)lbk=bk;if(nb){const c=(bk>=0?bk:lbk>=0?lbk:cgl[0])>>>0;for(let q=0;q<nb;q++)px[y*256+backX[q]]=c;}}
- if(walls)raiseWalls(H,k,rt);
+ if(rt)G.gt.fill(0);if(walls)raiseWalls(s,H,k,rt);G.hasUn=!!(walls&&rt&&G.on&&G.behind&&underWalls(s,H));
  if(!rt)lightMap(H);
  // Where a standing prop left nothing behind it, continue the ground from just below.
- if(G.pm.some(v=>v)){const cp=(i,j)=>{px[i]=px[j];G.h[i]=G.h[j];if(rt){ex[i*4+1]=ex[j*4+1];ex[i*4+2]=ex[j*4+2];ex[i*4+3]=ex[j*4+3];}};
+ if(G.pm.some(v=>v)){const miss=G.miss;miss.set(hole);const cp=(i,j)=>{px[i]=px[j];G.h[i]=G.h[j];if(rt){ex[i*4+1]=ex[j*4+1];ex[i*4+2]=ex[j*4+2];ex[i*4+3]=ex[j*4+3];}};
   for(let x=0;x<256;x++){let last=-1;for(let y=H-1;y>=0;y--){const i=y*256+x;if(hole[i]){if(last>=0){cp(i,last);hole[i]=0;}}else last=i;}
-   last=-1;for(let y=0;y<H;y++){const i=y*256+x;if(hole[i]&&last>=0)cp(i,last);else if(!hole[i])last=i;}}}
- seatCards(H,rt);G.hasOv=any;}
-// Walls: a wall's front slopes up from its foot (that's how these games draw them, seen from above and in front), and its top sits level at wall height.
+   last=-1;for(let y=0;y<H;y++){const i=y*256+x;if(hole[i]&&last>=0)cp(i,last);else if(!hole[i])last=i;}}
+  if(G.on)borrowFloor(s,H,miss,q=>!miss[q]&&!(kd[q]&44),(i,j)=>{px[i]=(px[i]&0xff000000|px[j]&0xffffff)>>>0;});}
+ if(rt)groundMap(H);seatCards(H,rt);G.hasOv=any;}
+// Floors are made of repeating tiles, so the piece of floor that an object hides can be borrowed from wherever its surroundings repeat best.
+const BFS=[],BFC=new Map();for(let y=-48;y<=48;y+=8)for(let x=-48;x<=48;x+=8)if(x||y)BFS.push([x,y]);BFS.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
+function borrowFloor(s,H,mask,ok,put){const px=new Uint32Array(G.rgba.buffer),vis=G.vis,cam=camera(s),st=[],at=(j,dx,dy)=>{const X=(j&255)+dx,Y=(j>>8)+dy;if(X<0||X>255||Y<0||Y>=H)return -1;const q=Y*256+X;return ok(q)?q:-1;};vis.fill(0);if(BFC.size>500)BFC.clear();
+ const one=(pts,whole)=>{if(pts.length<6)return;let x0=255,y0=H,x1=0,y1=0;for(const i of pts){const x=i&255,y=i>>8;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  // long walls go piece by piece, on a grid that moves with the scenery
+  if(whole&&(x1-x0>96||y1-y0>72)){const m=new Map();for(const i of pts){const k=((i&255)+cam.h>>6)*64+((i>>8)+cam.v>>6);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(i);}for(const a of m.values())one(a);return;}
+  const ps=Math.max(1,pts.length/40|0),here=(dx,dy)=>{let v=0,n=0;for(let k=0;k<pts.length;k+=ps){n++;if(at(pts[k],dx,dy)>=0)v++;}return v/n;};
+  const key=[(x0+cam.h)&1023,(y0+cam.v)&1023,x1-x0,y1-y0].join();let b=BFC.get(key);if(b&&(b[2]?here(b[0],b[1])<.6:frameNo-b[3]>40))b=null;
+  if(!b){const rim=new Set();for(const i of pts)for(const[u,v]of[[-1,0],[1,0],[0,-1],[0,1],[-2,0],[2,0],[0,-2],[0,2]]){const j=at(i,u,v);if(j>=0)rim.add(j);}const R=[...rim],rs=Math.max(1,R.length/60|0);b=[0,0,0,frameNo,[]];const all=[];
+   if(R.length>=10)for(const[dx,dy]of BFS){let m=0,n=0;for(let k=0;k<R.length;k+=rs){n++;const j=at(R[k],dx,dy);if(j>=0&&!((px[j]^px[R[k]])&0xffffff))m++;}const sc=m/n;if(sc<=Math.max(.3,b[2]*.7))continue;const hr=here(dx,dy),v=sc*hr;if(hr>.05)all.push([dx,dy,sc]);if(v>Math.max(.35,b[2]+.02)){b[0]=dx;b[1]=dy;b[2]=v;if(v>.97)break;}}
+   // where the best match is itself covered by something, the next best ones fill in
+   b[4]=all.sort((p,q)=>q[2]-p[2]).slice(0,8);BFC.set(key,b);}
+  if(b[2])for(const i of pts){let j=at(i,b[0],b[1]);for(let k=0;j<0&&k<b[4].length;k++)j=at(i,b[4][k][0],b[4][k][1]);if(j>=0)put(i,j);}};
+ for(let i0=0;i0<256*H;i0++){if(!mask[i0]||vis[i0])continue;const pts=[];st.push(i0);vis[i0]=1;while(st.length){const i=st.pop(),x=i&255,y=i>>8;pts.push(i);for(const j of[x?i-1:-1,x<255?i+1:-1,i-256,y<H-1?i+256:-1])if(j>=0&&mask[j]&&!vis[j]){vis[j]=1;st.push(j);}}one(pts,true);}}
+// Turn the camera, and a strip of floor comes into view behind each box and wall that the game never drew.
+function underWalls(s,H){const ex=G.ex,kd=G.kd,m=G.miss,un=new Uint32Array(G.un.buffer),px=new Uint32Array(G.rgba.buffer);let any=false;m.fill(0);
+ for(let i=256;i<256*H;i++){const a=ex[i*4+3];if(a>>6!==1||ex[i*4-1021]>=64)continue;any=true;for(let k=0,q=i;k<(a&63)&&q<256*H;k++,q+=256)m[q]=1;}
+ if(any){un.fill(0);borrowFloor(s,H,m,q=>!m[q]&&!(kd[q]&44)&&!G.pm[q]&&ex[q*4+2]!==255,(i,j)=>{un[i]=(px[j]|0xff000000)>>>0;});}return any;}
+// Walls, measured from their foot. These games draw a wall's front standing straight up from the line where it meets the floor, so every
+// row of it is one pixel higher than the row below, and all of it stands on that same line. The flat top sits at the height its front
+// reaches, right behind it. The extras map remembers, per pixel, what it is (1 top, 2 front) and how many rows up from the foot it was drawn.
 const wallH=()=>game.profile.rt.wallH||G.capAuto||16;
-const runN=new Uint16Array(64),lampT=new Uint8Array(33*32);
-// A torch or window mounted on a wall is part of that wall, even if nobody painted its own tile: fill narrow gaps that hold a light.
-function wallGaps(H){const kd=G.kd,ex=G.ex,t=lampT;t.fill(0);let any=false;for(let i=0;i<256*H;i++)if(kd[i]&16){t[(i>>11)*33+((i&255)>>3)]=1;any=true;}if(!any)return;
+const runN=new Uint16Array(64),WBM=new Map(),GTH=304;   // WBM: front tile -> rows from its lower edge down to the wall's foot
+const lampT=new Uint8Array(33*32);
+// A torch, a window or something standing against a wall is no hole in it, even if nobody painted that tile: fill narrow gaps that hold one.
+function wallGaps(H){const kd=G.kd,ex=G.ex,t=lampT;t.fill(0);let any=false;for(let i=0;i<256*H;i++)if(kd[i]&16||G.pm[i]){t[(i>>11)*33+((i&255)>>3)]=1;any=true;}if(!any)return;
  for(let y=0;y<H;y++){let last=-99;for(let x=0;x<256;x++){const i=y*256+x;if(!(kd[i]&4))continue;const g=x-last-1;if(g>0&&g<=26){let on=0;for(let ty=Math.max(0,(y>>3)-2);ty<=Math.min(31,(y>>3)+2)&&!on;ty++)for(let tx=last+1>>3;tx<=x-1>>3;tx++)if(t[ty*33+tx]){on=1;break;}
    if(on)for(let q=last+1;q<x;q++){const j=y*256+q;if(!(kd[j]&8)){kd[j]|=4;if(kd[j]&16&&!ex[j*4+2])ex[j*4+2]=64;}}}last=x;}}}
-function raiseWalls(H,k,rt){const px=new Uint32Array(G.rgba.buffer),kd=G.kd,ex=G.ex,cap=wallH()*4;wallGaps(H);runN.fill(0);
- for(let x=0;x<256;x++){let run=0,cut=false;for(let y=H-1;y>=0;y--){const i=y*256+x,q=kd[i];let add=0;
-   if(q&4){if(!run)cut=y===H-1;run++;add=Math.min(cap,run*4);}else{if(run&&!cut&&run<64)runN[run]++;run=0;if(q&8)add=cap;}
-   if(add){const h4=Math.min(255,(px[i]>>>24)+add);px[i]=((px[i]&0xffffff)|h4<<24)>>>0;G.h[i]=h4*k/4;if(rt)ex[i*4+3]=h4;}}}
+function wallTile(s,x,y){const w=G.wl[G.code[y*256+x]&0xFF];if(w<0||w>3)return null;const b=bgInfo(s,w),t=bgEntry(s,b,x,y);return{key:keyAt(s,t.wa,b.bpp),low:y+7-((y+b.v)&7)};}
+function raiseWalls(s,H,k,rt){const px=new Uint32Array(G.rgba.buffer),kd=G.kd,bo=G.bo,ex=G.ex,gt=G.gt,set=game.profile.rt.wallH,learn=frameNo%16===0,nT=G.capAuto||16,hT=set||nT;wallGaps(H);runN.fill(0);
+ const put=(x,y,code,off,up)=>{const i=y*256+x,h4=Math.min(255,(px[i]>>>24)+Math.round(up*4));px[i]=((px[i]&0xffffff)|h4<<24)>>>0;G.h[i]=h4*k/4;if(rt)ex[i*4+3]=code<<6|Math.min(63,off);return h4;};
+ let low=0,lowX=-9;
+ for(let x=0;x<256;x++){let y=H-1,er=H;while(y>=0){const q=kd[y*256+x];
+   if(q&64&&y!==er-1){y--;continue;}if(q&64)er=y;   // a roof with no wall under it slopes up from the ground
+   if((q&12)===12||q&32){const o=bo[y*256+x],h4=put(x,y,q&32?1:2,o,0);if(rt&&!(q&32))for(let d=1;d<=3;d++){const Y=y+o-d;if(Y<0||Y>=GTH)continue;const j=(Y*256+x)*2;if(gt[j]<h4)gt[j]=gt[j+1]=h4;}y--;continue;}
+   if(q&4){const b=y;let n=1;while(b-n>=0&&(kd[(b-n)*256+x]&12)===4)n++;let lo=0;
+    // a wall leaving at the bottom of the screen: its foot is out of sight, so use what its tiles taught us while it was in view
+    if(b===H-1){if(x-lowX>=4){const t=wallTile(s,x,b),o=t&&WBM.get(t.key);low=o==null?0:Math.max(0,Math.min(48,t.low+o-b));lowX=x;}lo=low;}else if(n<64)runN[n]++;
+    if(learn&&b<H-1&&(x&7)===4)for(let v=b;v>b-n;v-=8){const t=wallTile(s,x,v);if(t)WBM.set(t.key,b-t.low);}
+    const full=n+lo,sc=set&&full>=12?set/full:full>48?48/full:1,hi=full*sc;let h4=0;
+    for(let r=1;r<=n;r++)h4=Math.max(h4,put(x,b-r+1,2,r+lo,(r+lo)*sc));y-=n;while(y>=0&&(kd[y*256+x]&44)===8){h4=Math.max(h4,put(x,y,1,full,hi));y--;}
+    // it's solid behind its front even if nobody painted the top, and where the screen cuts it off it keeps its full height
+    if(rt){const tall=b-n<0?Math.max(h4,Math.min(255,hT*4)):h4;for(let d=0;d<8;d++){const Y=b+lo-d;if(Y<0||Y>=GTH)continue;const j=(Y*256+x)*2;if(gt[j]<tall)gt[j]=gt[j+1]=tall;}}
+    continue;}
+   if(q&8)put(x,y,1,nT,hT);y--;}}
  let best=0;for(let n=6;n<=40;n++)if(runN[n]>=8)best=n;if(best)G.capAuto=best;}
+// The scene seen straight from above, for the light to travel through: every raised pixel goes back to where it really stands.
+function groundMap(H){const gt=G.gt,a=G.rgba,ex=G.ex;for(let i=0,n=256*H;i<n;i++){const h=a[i*4+3];if(!h)continue;const c=ex[i*4+3];if(c>=128)continue;const j=(i+(c>=64?(c&63)*256:0))*2;if(j<gt.length&&h>gt[j])gt[j]=gt[j+1]=h;}}
 // Put each card on the ground at its feet, and give the light tracer something solid there so characters block light and cast shadows.
-function seatCards(H,rt){const ex=G.ex,at=G.at32,W=G.W;for(const c of G.cards){const fx=Math.max(0,Math.min(W-1,Math.round(c.fx))),fy=Math.max(0,Math.min(H-1,(c.ft||c.fy)-1));c.z=G.h[fy*256+fx];if(!rt)continue;
+function seatCards(H,rt){const gt=G.gt,at=G.at32,W=G.W;for(const c of G.cards){const fx=Math.max(0,Math.min(W-1,Math.round(c.fx))),fy=Math.max(0,Math.min(H-1,(c.ft||c.fy)-1));c.z=G.h[fy*256+fx];if(!rt)continue;
   const g4=G.rgba[(fy*256+fx)*4+3],x0=Math.round(c.box.x),y1=c.ft||c.fy;let hz=g4;for(let y=Math.max(0,c.box.y);y<fy;y+=3)for(let x=Math.max(0,x0);x<Math.min(W,x0+c.w);x+=3)hz=Math.max(hz,G.rgba[(y*256+x)*4+3]);
   c.lift=(hz-g4)/4*G.hk;c.g4=g4;if(!c.shadow||c.em>c.w*c.h*.12)continue;const d=Math.max(2,Math.min(6,Math.round(c.w/5)));
   for(let x=0;x<c.w;x++){const X=x0+x;if(X<0||X>=W)continue;let top=-1;for(let y=0;y<c.h;y++)if(at[(c.ay+y)*512+c.ax+x]>>>24){top=y;break;}if(top<0)continue;
    const u=(x+.5)/c.w*2-1,n=Math.max(1,Math.round(d*Math.sqrt(Math.max(.1,1-u*u)))),z=Math.min(255,g4+Math.max(0,c.box.y+c.h-top-(c.box.y+c.h-y1))*4*.85/RT.hs);
-   for(let q=1;q<=n;q++){const Y=y1-1-q;if(Y<0||Y>=H)continue;const j=(Y*256+X)*4+3;if(ex[j]<z)ex[j]=z;}}}}
+   for(let q=1;q<=n;q++){const Y=y1-1-q;if(Y<0||Y>=H)continue;const j=(Y*256+X)*2+1;if(gt[j]<z)gt[j]=z;}}}}
 // Night lights: tiles marked "Glows" give off a warm pool of light once the lighting turns dark.
 function sunState(){const h0=lightHour(),h=h0==null?14:h0,t0=G.tint,dark=Math.max(0,Math.min(1,(1-(t0[0]+t0[1]+t0[2])/3)/.22));
  let D=[.25,.55],L=.45,A=.12,K=.05;
@@ -1880,10 +1924,11 @@ function glPick(cx,cy){const r=$('#gl').getBoundingClientRect(),nx=(cx-r.left)/r
   if(!best||t<best.t)best={t,x:c.box.x+u*c.w,y:c.box.y+v*c.h};}
  if(best)return{x:best.x,y:best.y};
  const at=t=>[p0[0]+(p1[0]-p0[0])*t,p0[1]+(p1[1]-p0[1])*t,p0[2]+(p1[2]-p0[2])*t],t0=(80-p0[2])/dz,t1=(0-p0[2])/dz;
- for(let k=0;k<=300;k++){const[X,Y,Z]=at(t0+(t1-t0)*k/300),x=X/G.ax+G.W/2,y=G.H/2-Y,ix=Math.floor(x),iy=Math.floor(y);
-  if(ix>=0&&iy>=0&&ix<G.W&&iy<G.H&&(G.pickH||G.h)[iy*256+ix]>=Z)return{x,y};}
+ const hh=G.pickH||G.h,up=rtOn()?1-G.sl:0,gx=G.ex;for(let k=0;k<=300;k++){const[X,Y,Z]=at(t0+(t1-t0)*k/300),x=X/G.ax+G.W/2,y=G.H/2-Y,ix=Math.floor(x),iy=Math.floor(y);if(ix<0||ix>=G.W)continue;
+  if(up>0)for(let d=0;d<=26;d++){const q=iy-d;if(q<0)break;if(q>=G.H)continue;const g=gx[(q*256+ix)*4+3];const e=q+(g&63)*up+(g>=128?G.sl:1)-y;if(g>=64&&e>=0&&e<1.4&&hh[q*256+ix]>=Z)return{x,y:q+.5};}
+  if(iy>=0&&iy<G.H&&hh[iy*256+ix]>=Z&&!(up>0&&gx[(iy*256+ix)*4+3]>=64))return{x,y};}
  const[X,Y]=at(t1);return{x:X/G.ax+G.W/2,y:G.H/2-Y};}
-function glProject(x,y){const ix=Math.max(0,Math.min(G.W-1,Math.floor(x))),iy=Math.max(0,Math.min(G.H-1,Math.floor(y))),v=m4.xf(G.M,[(x-G.W/2)*G.ax,G.H/2-y,G.h[iy*256+ix]||0,1]);
+function glProject(x,y){const ix=Math.max(0,Math.min(G.W-1,Math.floor(x))),iy=Math.max(0,Math.min(G.H-1,Math.floor(y))),g=rtOn()?G.ex[(iy*256+ix)*4+3]:0,v=m4.xf(G.M,[(x-G.W/2)*G.ax,G.H/2-y-(g>=64?(g&63)*(1-G.sl):0),G.h[iy*256+ix]||0,1]);
  const r=$('#gl').getBoundingClientRect(),w=$('#wrap').getBoundingClientRect();
  return{left:r.left-w.left+(v[0]/v[3]*.5+.5)*r.width,top:r.top-w.top+(.5-v[1]/v[3]*.5)*r.height};}
 function set3D(on,keep){if(on&&game&&!stageOn()){on=false;keep=true;}if(on){try{if(!glInit()){toast('3D view needs WebGL 2, which this browser doesn’t have.');on=false;}}catch(e){toast('3D view couldn’t start: '+e.message,5000);on=false;}}
@@ -1907,8 +1952,8 @@ addEventListener('orientationchange',()=>{G.base=null;G.oy=G.ot=0;});screen.orie
      2. remember  results are averaged with the last frames, following the game's camera as it scrolls
      3. smooth    leftover grain is blurred without crossing edges in height
    The finished light then colors the ground, walls and characters in the 3D view, or the flat picture when 3D is off. */
-const RT={ok:false,fmt:null,hdr:1,f:0,reset:true,cam:{h:0,v:0},tc:{h:0,v:0},dl:[0,0],of:[0,0],lights:[],la:new Float32Array(160),lb:new Float32Array(160),n:0,cur:0,dark:0,hm:20,cmp:false,sw:0,sh:0,key:'',q:2,slow:0,last:0,sig:'',fast:0,br:1,cap:0,rip:new Float32Array(24)};
-const RTMAX=40;
+const RT={ok:false,fmt:null,hdr:1,f:0,reset:true,cam:{h:0,v:0},tc:{h:0,v:0},dl:[0,0],of:[0,0],lights:[],la:new Float32Array(160),lb:new Float32Array(160),ca:new Float32Array(96),cb:new Float32Array(96),nc:0,n:0,cur:0,dark:0,hm:20,cmp:false,sw:0,sh:0,key:'',q:2,slow:0,last:0,sig:'',fast:0,br:1,cap:0,rip:new Float32Array(24)};
+const RTMAX=40,CASTMAX=24,LMAX=24;
 const rtOn=()=>S.rt&&!RT.cmp&&!!game&&stageOn();
 const lit=()=>G.on||rtOn();
 // Which canvas shows the game: the WebGL one (3D, lighting, HD smoothing) or the plain one.
@@ -1919,16 +1964,16 @@ const viewCv=()=>lit()||S.hd?$('#gl'):cv;
 // (0 open, 1 leaves, 2 windows, 3 gaps in the ceiling, 4 clouds), beam/dust = visible rays and floating specks, lamp = strength of glowing things.
 const MOODS={
  auto:{n:'Match the scene',i:'✨'},
- day:{n:'Sunny day',i:'☀️',amb:[.35,.38,.45],sky:[.26,.29,.37],key:[.70,.63,.48],az:225,el:50,go:0,beam:0,dust:0,lamp:.8},
+ day:{n:'Sunny day',i:'☀️',amb:[.35,.38,.45],sky:[.26,.29,.37],key:[.70,.63,.48],az:158,el:46,go:0,beam:0,dust:0,lamp:.8},
  forest:{n:'Through the trees',i:'🌳',amb:[.24,.29,.27],sky:[.18,.24,.21],key:[1.25,1.1,.72],az:235,el:55,go:1,beam:.55,dust:.5,lamp:.9},
- golden:{n:'Golden hour',i:'🌇',amb:[.27,.22,.27],sky:[.22,.17,.25],key:[1.55,.86,.38],az:195,el:24,go:4,beam:.3,dust:.35,lamp:1},
+ golden:{n:'Golden hour',i:'🌇',amb:[.27,.22,.27],sky:[.22,.17,.25],key:[1.55,.86,.38],az:170,el:24,go:4,beam:.3,dust:.35,lamp:1},
  moon:{n:'Moonlit night',i:'🌙',amb:[.035,.05,.105],sky:[.035,.05,.10],key:[.13,.20,.38],az:240,el:42,go:4,beam:.2,dust:.15,lamp:1.35},
  dungeon:{n:'Dungeon',i:'🏰',amb:[.055,.07,.07],sky:[.045,.06,.07],key:[.62,.78,.92],az:290,el:48,go:3,beam:.85,dust:.9,lamp:1.5},
  chapel:{n:'Window light',i:'⛪',amb:[.15,.125,.13],sky:[.12,.10,.12],key:[1.9,1.6,1.2],az:264,el:25,go:2,beam:.5,dust:.6,lamp:.9},
  cozy:{n:'Cozy indoors',i:'🕯️',amb:[.24,.18,.13],sky:[.18,.13,.10],key:[.55,.42,.28],az:250,el:46,go:2,beam:.25,dust:.4,lamp:1.4},
  spooky:{n:'Haunted',i:'👻',amb:[.045,.03,.075],sky:[.04,.025,.07],key:[.20,.38,.20],az:310,el:30,go:4,beam:.5,dust:.6,lamp:1.4},
  neon:{n:'Neon night',i:'🌃',amb:[.08,.04,.13],sky:[.07,.035,.14],key:[.55,.13,.52],az:150,el:36,go:0,beam:.15,dust:.2,lamp:1.6}};
-const RTDEF={mood:'auto',wallH:0,find:true,lantern:false,lights:[],set:{},places:[]};
+const RTDEF={mood:'auto',wallH:0,lean:70,find:true,lantern:false,lights:[],set:{},places:[]};
 // The mood in charge right now: the place you're standing in if it has its own, otherwise the whole game's.
 const PLC={cur:null,ids:new WeakMap()};
 const moodSrc=()=>PLC.cur||game.profile.rt;
@@ -1941,7 +1986,7 @@ function moodEase(m){const p=RT.m;if(!p||RT.reset||STU.on&&!STU.play||p.amb==nul
 function moodNow(){const r=moodSrc(),u=r.set||{};let m;
  if(r.mood==='auto'||!MOODS[r.mood]){const h=lightHour();
   if(h!=null){const n=h<5||h>=20.5?1:h<7?1-(h-5)/2:h>=18?(h-18)/2.5:0,g=Math.max(0,1-Math.abs(h-(h<12?6.8:18.2))/1.7);m=moodMix('day','moon',n);if(g>0){const q=MOODS.golden;for(const k of['amb','sky','key'])m[k]=mix3(m[k],q[k],g*.8);m.el=m.el+(q.el-m.el)*g;m.beam+=(q.beam-m.beam)*g;}
-   if(n<.5)m.az=h<12?150+(h-6)*20:270+(h-12)*12;m.go=0;}
+   if(n<.5)m.az=Math.max(15,Math.min(165,(h-6)*15));m.go=0;}   // east in the morning, toward the viewer at noon, west in the evening
   else m=moodMix('day','dungeon',RT.dark*.85);}
  else{m={...MOODS[r.mood]};}
  m=JSON.parse(JSON.stringify(m));const b=(u.bright??100)/100,k=(u.key??100)/100;m.amb=m.amb.map(v=>v*b);m.sky=m.sky.map(v=>v*b);m.key=m.key.map(v=>v*k);
@@ -1973,35 +2018,48 @@ float gobo(vec2 g){vec2 q=g+uCam;float r=1.;
 const RT_VQ=`#version 300 es
 const vec2 Q[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));out vec2 v;void main(){vec2 p=Q[gl_VertexID];v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const RT_TRACE=RT_C+`
-uniform sampler2D uT,uE,uP;uniform ivec2 uSz;uniform float uHS,uHm,uF,uSoft,uBn;uniform vec4 uLa[${RTMAX}],uLb[${RTMAX}];uniform int uNL,uRays;uniform vec3 uSunC,uSky,uAmb;uniform vec2 uDl;
+uniform sampler2D uT,uE,uP,uG,uC;uniform ivec2 uSz;uniform float uHS,uHm,uF,uSoft,uBn;uniform vec4 uLa[${RTMAX}],uLb[${RTMAX}],uCa[${CASTMAX}],uCb[${CASTMAX}];uniform int uNL,uNC,uRays;uniform vec3 uSunC,uSky,uAmb;uniform vec2 uDl;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 uvec3 st;vec3 rnd(){st=pcg(st);return vec3(st>>8u)/16777216.;}
-float oc(vec2 p){ivec2 c=ivec2(floor(p));if(c.x<0||c.y<0||c.x>=uSz.x||c.y>=uSz.y)return -1.;return texelFetch(uE,c,0).a*63.75*uHS;}
+// The scene from straight above: how high it is at a spot on the ground (x), and with whoever is standing there (y).
+vec2 oc(vec2 p){ivec2 c=ivec2(floor(p));if(c.x<0||c.y<0||c.x>=uSz.x||c.y>=uSz.y+63)return vec2(-1.);return texelFetch(uG,c,0).rg*63.75*uHS;}
 float gh(ivec2 c){return texelFetch(uT,clamp(c,ivec2(0),uSz-1),0).a*63.75*uHS;}
+int cd(ivec2 c){return int(texelFetch(uE,clamp(c,ivec2(0),uSz-1),0).a*255.+.5);}
+// Which pixel of the art shows the surface at this point: walls are drawn shifted up by their own height.
+ivec2 art(vec3 q){ivec2 c=ivec2(floor(q.xy)),w=ivec2(c.x,int(floor(q.y-q.z/uHS)));return cd(w)>=64?w:c;}
+// Characters and standing objects are cutouts that turn to face each ray, so their shadow is always their own outline.
+float cut(vec3 o,vec3 d,float tm){for(int i=0;i<uNC;i++){vec4 a=uCa[i],b=uCb[i];vec2 e=a.xy-o.xy;float t=dot(e,d.xy);if(t<.7||t>tm-3.5)continue;float s=e.x*d.y-e.y*d.x;if(abs(s)>=b.z*.5)continue;
+  float r=(o.z+d.z*t-a.z)*b.w;if(r<0.||r>=a.w)continue;vec2 uv=b.xy+vec2(b.z*.5+(d.y<0.?s:-s),a.w-1.-floor(r));if(texelFetch(uC,ivec2(uv),0).a>.9)return 0.;
+  if(r<a.w*.3){float x0=uv.x-b.x;if(x0>2.&&x0<b.z-3.&&texelFetch(uC,ivec2(uv)-ivec2(2,0),0).a>.9&&texelFetch(uC,ivec2(uv)+ivec2(2,0),0).a>.9)return 0.;}}return 1.;}
 // Sunlight on its way to a point: blocked by walls, tinted by painted windows.
-vec3 sunT(vec3 o,vec3 d,float tm,float j){float s=max(1.1,tm/26.),t=.8+j*s;for(int i=0;i<26;i++){if(t>=tm)return vec3(1.);vec3 q=o+d*t;if(q.z>uHm)return vec3(1.);if(oc(q.xy)>q.z+.3){ivec2 c=ivec2(floor(q.xy));vec4 e=texelFetch(uE,c,0);
-   if(e.b>.2&&e.b<.3){vec3 a=texelFetch(uT,c,0).rgb;a*=a;return vec3(-1.)*a/(max(a.r,max(a.g,a.b))+.05)*(.4+e.r);}return vec3(0.);}t+=s;}return vec3(1.);}
-float vis(vec3 o,vec3 d,float tm,float j){float s=max(1.15,tm/22.),t=.8+j*s;for(int i=0;i<22;i++){if(t>=tm)return 1.;vec3 q=o+d*t;if(q.z>uHm)return 1.;if(oc(q.xy)>q.z+.3)return 0.;t+=s;}return 1.;}
-void main(){ivec2 c=ivec2(gl_FragCoord.xy);o0=vec4(0.);o1=vec4(0.);if(c.x>=uSz.x||c.y>=uSz.y)return;float h=gh(c);if(texelFetch(uE,c,0).b>.75){o0=vec4(uAmb+uSky+uSunC*.45,h/64.);return;}   // empty backdrop: evenly lit, no shadows
- st=uvec3(c,uint(uF));vec3 r=rnd();
- float hx=clamp(gh(c+ivec2(-1,0))-gh(c+ivec2(1,0)),-3.,3.),hy=clamp(gh(c+ivec2(0,-1))-gh(c+ivec2(0,1)),-3.,3.);
- vec3 n=normalize(vec3(hx*.5,hy*.5,1.)),p=vec3(vec2(c)+r.xy,h+.5)+n*.35,L=uAmb,D=vec3(0.,0.,lum(uAmb));
+vec3 sunT(vec3 o,vec3 d,float tm,float j){float s=max(1.1,tm/26.),t=.8+j*s;for(int i=0;i<26;i++){if(t>=tm)break;vec3 q=o+d*t;if(q.z>uHm)break;if(oc(q.xy).x>q.z+.3){ivec2 c=art(q);vec4 e=texelFetch(uE,c,0);
+   if(e.b>.2&&e.b<.3){vec3 a=texelFetch(uT,c,0).rgb;a*=a;return vec3(-1.)*a/(max(a.r,max(a.g,a.b))+.05)*(.4+e.r)*cut(o,d,tm);}return vec3(0.);}t+=s;}return vec3(cut(o,d,tm));}
+float vis(vec3 o,vec3 d,float tm,float j){float s=max(1.15,tm/22.),t=.8+j*s;for(int i=0;i<22;i++){if(t>=tm)break;vec3 q=o+d*t;if(q.z>uHm)break;if(oc(q.xy).x>q.z+.3)return 0.;t+=s;}return cut(o,d,tm);}
+void main(){ivec2 c=ivec2(gl_FragCoord.xy);o0=vec4(0.);o1=vec4(0.);if(c.x>=uSz.x||c.y>=uSz.y)return;float h=gh(c);vec4 ec=texelFetch(uE,c,0);if(ec.b>.75){o0=vec4(uAmb+uSky+uSunC*.45,h/64.);return;}   // empty backdrop: evenly lit, no shadows
+ int ga=int(ec.a*255.+.5),gc=ga>>6;float of=float(ga&63),hk=min(h,35.);
+ st=uvec3(c,uint(uF));vec3 r=rnd(),n,p;
+ // Where this pixel really is. A wall's front stands on the line at its foot and faces the viewer; its top sits right behind that line.
+ if(gc==2){n=vec3(0.,1.,0.);p=vec3(float(c.x)+r.x,float(c.y)+of+.35,max(.2,h*(1.-r.y/max(1.,of))));hk=36.+min(h,60.)*.4;}
+ else{float a0=cd(c+ivec2(-1,0))>=128?h:gh(c+ivec2(-1,0)),a1=cd(c+ivec2(1,0))>=128?h:gh(c+ivec2(1,0)),b0=cd(c+ivec2(0,-1))>=128?h:gh(c+ivec2(0,-1)),b1=cd(c+ivec2(0,1))>=128?h:gh(c+ivec2(0,1));
+  n=normalize(vec3(clamp(a0-a1,-3.,3.)*.5,clamp(b0-b1,-3.,3.)*.5,1.));p=vec3(vec2(c)+r.xy+vec2(0.,gc==1?of:0.),h+.5)+n*.35;}
+ vec3 L=uAmb,D=vec3(0.,0.,lum(uAmb));
  // lamps: weigh them all, pick two by chance, send one shadow ray to each
  float W0=0.,W1=0.,w0=0.,w1=0.;int k0=-1,k1=-1;
  for(int i=0;i<uNL;i++){vec3 d=uLa[i].xyz-p;float d2=dot(d,d),R=uLb[i].w;if(d2>=R*R)continue;float ra=uLa[i].w,f=1./(1.+d2/(ra*ra)),q=1.-d2/(R*R);f*=q*q;
   float dl=sqrt(d2)+.01,w=f*max(0.,dot(n,d)/dl*.72+.28)*lum(uLb[i].rgb);if(w<=0.)continue;vec3 e=rnd();W0+=w;if(e.x*W0<w){k0=i;w0=w;}W1+=w;if(e.y*W1<w){k1=i;w1=w;}}
- for(int s=0;s<2;s++){int k=s==0?k0:k1;if(k<0)continue;float W=s==0?W0:W1;vec3 e=rnd(),t=uLa[k].xyz+(e*2.-1.)*vec3(2.6,2.6,1.6)*(.35+uSoft*1.6),d=t-p;float xl=length(d.xy)+.001;
+ for(int s=0;s<2;s++){int k=s==0?k0:k1;if(k<0)continue;float W=s==0?W0:W1;vec3 e=rnd(),t=uLa[k].xyz+(e*2.-1.)*vec3(2.6,2.6,1.6)*(.12+uSoft*1.3),d=t-p;float xl=length(d.xy)+.001;
   float v=xl<2.?1.:vis(p,d/xl,xl-1.6,rnd().x);vec3 a=uLb[k].rgb/max(lum(uLb[k].rgb),1e-4)*W*.5*v;L+=a;D+=normalize(d)*lum(a);}
  // sun or moon
  float sv=0.;if(lum(uSunC)>.002){vec3 e=rnd();vec2 pd=vec2(-uSun.y,uSun.x);vec3 d=vec3(normalize(uSun.xy+pd*(e.x-.5)*uSoft*.7),uSun.z*(1.+(e.y-.5)*uSoft*.8)),dn=normalize(d);
   float g=gobo(p.xy-uSun.xy*(p.z/uSun.z)),nd=max(0.,dot(n,dn));vec3 v=sunT(p,d,min(90.,(uHm-p.z)/d.z),e.z);if(v.x<0.||v.y<0.||v.z<0.){v=-v*1.5;g=1.;}sv=lum(v)*g;vec3 a=uSunC*v*(nd*g);L+=a;D+=dn*lum(a);}
  // bounced light: rays that hit something bring back its color, lit by last frame's light; rays that escape see the sky
- for(int k=0;k<uRays;k++){vec3 e=rnd();float an=6.28318*e.x,ro=sqrt(e.y);vec3 t1=normalize(vec3(n.z,0.,-n.x)),t2=cross(n,t1),d=t1*(ro*cos(an))+t2*(ro*sin(an))+n*sqrt(1.-e.y);
-  float xl=length(d.xy)+1e-3;d/=xl;float t=1.+e.z*.8;vec3 R=uSky;for(int i=0;i<13;i++){vec3 q=p+d*t;if(q.z>uHm)break;float ho=oc(q.xy);if(ho<0.)break;
-    if(ho>q.z+.2){ivec2 hc=ivec2(floor(q.xy));vec3 al=texelFetch(uT,hc,0).rgb;al*=al;R=min(al*uBn,vec3(.86))*texture(uP,(vec2(hc)+.5+uDl)/TS).rgb;break;}t+=.9+t*.27;}
+ vec3 t1=abs(n.y)>.9?vec3(1.,0.,0.):normalize(vec3(n.z,0.,-n.x)),t2=cross(n,t1);
+ for(int k=0;k<uRays;k++){vec3 e=rnd();float an=6.28318*e.x,ro=sqrt(e.y);vec3 d=t1*(ro*cos(an))+t2*(ro*sin(an))+n*sqrt(1.-e.y);
+  float xl=length(d.xy)+1e-3;d/=xl;float t=1.+e.z*.8;vec3 R=uSky;for(int i=0;i<13;i++){vec3 q=p+d*t;if(q.z>uHm)break;float ho=oc(q.xy).y;if(ho<0.)break;
+    if(ho>q.z+.2){ivec2 hc=art(q);vec3 al=texelFetch(uT,hc,0).rgb;al*=al;R=min(al*uBn,vec3(.86))*texture(uP,(vec2(hc)+.5+uDl)/TS).rgb;break;}t+=.9+t*.27;}
   L+=R/float(uRays);D+=normalize(d)*(lum(R)/float(uRays));}
  L=clamp(L,0.,8.);if(any(isnan(L))||any(isnan(D))){L=uAmb;D=vec3(0.);}
- o0=vec4(L,h/64.);o1=vec4(D,sv);}`;
+ o0=vec4(L,hk/64.);o1=vec4(D,sv);}`;
 const RT_TEMP=RT_C+`
 uniform sampler2D uN0,uN1,uH0,uH1;uniform ivec2 uSz;uniform vec2 uDl;uniform float uRs,uMx;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){ivec2 c=ivec2(gl_FragCoord.xy);if(c.x>=uSz.x||c.y>=uSz.y){o0=o1=vec4(0.);return;}vec4 a=texelFetch(uN0,c,0),b=texelFetch(uN1,c,0);float h=a.a*64.;
@@ -2011,29 +2069,37 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy);if(c.x>=uSz.x||c.y>=uSz.y){o0=o1=vec4
  n=min(n+1.,uMx);float k=1./n;o0=vec4(mix(p.rgb,a.rgb,k),n+clamp(h/64.,0.,.97));o1=mix(d,b,k);}`;
 const RT_BLUR=RT_C+`
 uniform sampler2D uN0,uN1;uniform ivec2 uSz;uniform int uSt;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
-void main(){ivec2 c=ivec2(gl_FragCoord.xy);if(c.x>=uSz.x||c.y>=uSz.y){o0=o1=vec4(0.);return;}vec4 a=texelFetch(uN0,c,0),b=texelFetch(uN1,c,0);float h=fract(a.a)*64.,l=lum(a.rgb),n=floor(a.a),ph=(l+.05)*(n<5.?2.6:1.1);
+void main(){ivec2 c=ivec2(gl_FragCoord.xy);if(c.x>=uSz.x||c.y>=uSz.y){o0=o1=vec4(0.);return;}vec4 a=texelFetch(uN0,c,0),b=texelFetch(uN1,c,0);float h=fract(a.a)*64.,l=lum(a.rgb),n=floor(a.a),ph=(l+.05)*(n<4.?2.6:n<9.?1.1:n<13.?.4:.2);
  vec3 s=a.rgb*4.;vec4 t=b*4.;float w=4.;
  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){if(i==0&&j==0)continue;ivec2 q=c+ivec2(i,j)*uSt;if(q.x<0||q.y<0||q.x>=uSz.x||q.y>=uSz.y)continue;vec4 v=texelFetch(uN0,q,0);
   float k=(i==0||j==0?2.:1.)*exp(-abs(fract(v.a)*64.-h)*.55)*exp(-abs(lum(v.rgb)-l)/ph);s+=v.rgb*k;t+=texelFetch(uN1,q,0)*k;w+=k;}
  o0=vec4(s/w,a.a);o1=t/w;}`;
 // The lit scene: one flat-colored block per game pixel, with smooth light across it.
 const RT_VS=RT_C+`
-layout(location=0) in vec3 aP;layout(location=1) in float aF;uniform sampler2D uT,uE;uniform mat4 uM;uniform ivec2 uSz;uniform float uS,uAx;
-flat out vec3 vA;flat out vec4 vX;flat out vec2 vG;flat out ivec2 vF;out vec3 vP;flat out float vB;
+layout(location=0) in vec3 aP;layout(location=1) in float aF;uniform sampler2D uT,uE;uniform mat4 uM;uniform ivec2 uSz;uniform float uS,uAx,uSl;
+flat out vec3 vA;flat out vec4 vX;flat out vec2 vG;flat out ivec2 vF;out vec3 vP;flat out float vB;flat out float vU;out vec2 vW;
 float hAt(ivec2 c){if(c.x<0||c.y<0||c.x>=uSz.x||c.y>=uSz.y)return 0.;return texelFetch(uT,c,0).a*63.75*uS;}
+int gAt(ivec2 c){if(c.x<0||c.y<0||c.x>=uSz.x||c.y>=uSz.y)return 0;return int(texelFetch(uE,c,0).a*255.+.5);}
 float la(ivec2 c){return lum(texelFetch(uT,clamp(c,ivec2(0),uSz-1),0).rgb);}
-void main(){ivec2 c=ivec2(gl_InstanceID%uSz.x,gl_InstanceID/uSz.x);vec4 t=texelFetch(uT,c,0);float h=t.a*63.75*uS,z=h;int f=int(aF+.5);vF=ivec2(0);vG=vec2(0.);
- if(f>0){vF=f==1?ivec2(1,0):f==2?ivec2(-1,0):f==3?ivec2(0,1):ivec2(0,-1);float hn=hAt(c+vF);if(hn>=h-.01){gl_Position=vec4(0.,0.,-2.,1.);vA=vec3(0.);vX=vec4(0.);vP=vec3(0.);vB=0.;return;}z=mix(hn,h,aP.z);}
+// P is where a corner sits in the 3D scene, S is the spot of the light map it reads. uSl is how far walls lean back: 1 as drawn, 0 upright.
+void main(){ivec2 c=ivec2(gl_InstanceID%uSz.x,gl_InstanceID/uSz.x);vec4 t=texelFetch(uT,c,0);vX=texelFetch(uE,c,0);float h=t.a*63.75*uS,z=h,up=1.-uSl;int f=int(aF+.5),ga=int(vX.a*255.+.5),gc=ga>>6;float of=max(1.,float(ga&63));
+ vF=ivec2(0);vG=vec2(0.);vA=vec3(0.);vP=vec3(0.);vB=0.;vU=1e5;vW=vec2(0.);vec2 P=vec2(c)+aP.xy,S=P;bool no=false;
+ if(f==0){if(gc==2){z=h*(1.-aP.y/of);P.y=float(c.y)+aP.y*uSl+of*up;}else if(gc==1)P.y+=of*up;else if(up>0.){int s=gAt(c+ivec2(0,1));if((s>>6)==1){vU=float(c.y)+1.;if(aP.y>.5)P.y+=float(s&63)*up;}}}   // ground behind a wall reaches under it
+ else{vF=f==1?ivec2(1,0):f==2?ivec2(-1,0):f==3?ivec2(0,1):ivec2(0,-1);float hn=hAt(c+vF);
+  if(gc==2){float zt=h*(1.-aP.y/of);no=f>2||(gAt(c+vF)>>6)==2||hn>=h;z=mix(min(hn,zt),zt,aP.z);P.y=float(c.y)+aP.y*uSl+of*up;S.y=float(c.y)+of;}
+  else{no=hn>=h-.01;z=mix(hn,h,aP.z);if(gc==1){P.y+=of*up;S.y=float(c.y)+aP.y+of;}
+   else if(!no){float dh=(h-hn)/(uS+.001);if(dh<1.3||dh<5.&&(hAt(c-vF)-h>.4*uS||hn-hAt(c+vF*2)>.4*uS))vF=ivec2(0);}}}   // a slope, not a ledge: shade it smoothly
+ if(no){gl_Position=vec4(0.,0.,-2.,1.);return;}
  vG=vec2(la(c+ivec2(-1,0))-la(c+ivec2(1,0)),la(c+ivec2(0,-1))-la(c+ivec2(0,1)));
- vA=t.rgb;vX=texelFetch(uE,c,0);vP=vec3(vec2(c)+aP.xy,aP.z);vB=1.-clamp(z/(uS*45.+.01),0.,1.);
- gl_Position=uM*vec4((float(c.x)+aP.x-float(uSz.x)*.5)*uAx,-(float(c.y)+aP.y-float(uSz.y)*.5),z,1.);}`;
+ vA=t.rgb;vW=P;vP=vec3(S,aP.z);vB=1.-clamp(z/(uS*45.+.01),0.,1.);
+ gl_Position=uM*vec4((P.x-float(uSz.x)*.5)*uAx,-(P.y-float(uSz.y)*.5),z,1.);}`;
 const RT_FS=RT_C+`
-uniform sampler2D uL,uD,uT,uE;uniform ivec2 uSz;uniform float uRel,uEm,uSide,uK;uniform vec3 uHaze;uniform vec4 uLa[${RTMAX}],uLb[${RTMAX}];uniform int uNL;uniform vec3 uRp[8];
-flat in vec3 vA;flat in vec4 vX;flat in vec2 vG;flat in ivec2 vF;in vec3 vP;flat in float vB;out vec4 o;
-void main(){vec3 a=vA,L;vec3 D;vec2 mx=vec2(uSz)-.5;
+uniform sampler2D uL,uD,uT,uE,uU;uniform ivec2 uSz;uniform float uRel,uEm,uSide,uK;uniform vec3 uHaze;uniform vec4 uLa[${RTMAX}],uLb[${RTMAX}];uniform int uNL;uniform vec3 uRp[8];
+flat in vec3 vA;flat in vec4 vX;flat in vec2 vG;flat in ivec2 vF;in vec3 vP;flat in float vB;flat in float vU;in vec2 vW;out vec4 o;
+void main(){vec3 a=vA,L;if(vW.y>vU){vec4 u=texelFetch(uU,clamp(ivec2(floor(vW)),ivec2(0),uSz-1),0);if(u.a>.5)a=u.rgb;}vec3 D;vec2 mx=vec2(uSz)-.5;
  if(vF==ivec2(0)){vec2 q=clamp(vP.xy+uOf,vec2(.5),mx)/TS;L=texture(uL,q).rgb;D=texture(uD,q).xyz;}
  else{vec2 n=vec2(vF),q=clamp(vP.xy+uOf+n*.9,vec2(.5),mx)/TS;vec3 b=texture(uL,q).rgb,t=texture(uL,clamp(vP.xy+uOf-n*.5,vec2(.5),mx)/TS).rgb;D=texture(uD,q).xyz;L=mix(b,t,vP.z*.55);L*=clamp(.6+.85*dot(n,D.xy)/(lum(b)+.02),.22,1.5);}
- L=L*(1.+L*.03)/(1.+L*.17)*1.14;float l=lum(L)+.02;vec3 c;   // very bright light eases off, so the art keeps its colors
+ L=L*(1.+L*.03)/(1.+L*.17)*1.14;float l=lum(L)+.02;vec3 c;if(vF==ivec2(0)&&vX.a>.5)D=vec3(D.x,-D.z,D.y);   // very bright light eases off, so the art keeps its colors
  if(vX.b>.4&&vX.b<.75){c=a;}   // text and layers you've marked as unlit keep their own colors
  else{
   L*=clamp(1.+uRel*2.6*dot(vG,D.xy)/l,.35,2.1);
@@ -2060,8 +2126,25 @@ uniform sampler2D uC;uniform float uEm,uK;in vec2 vUV;flat in vec3 vL;flat in ve
 float op(vec2 p){if(p.x<vR.x||p.y<vR.y||p.x>=vR.z||p.y>=vR.w)return 0.;return step(.4,texelFetch(uC,ivec2(p),0).a);}
 void main(){ivec2 i=ivec2(vUV);vec4 c=texelFetch(uC,i,0);if(c.a<.4)discard;vec2 p=vUV;float e=clamp((1.-c.a)*2.,0.,1.);
  vec2 n=vec2(op(p-vec2(1.5,0.))-op(p+vec2(1.5,0.)),op(p-vec2(0.,1.5))-op(p+vec2(0.,1.5)))*.6+vec2(op(p-vec2(3.5,0.))-op(p+vec2(3.5,0.)),op(p-vec2(0.,3.5))-op(p+vec2(0.,3.5)))*.4;
- vec3 L=vL*clamp(1.+.8*dot(n,vD),.32,2.);L=L*(1.+L*.03)/(1.+L*.17)*1.14;vec3 k=c.rgb*sqrt(L+.015);k=max(k,c.rgb*e*uEm)+c.rgb*e*uEm*.35;o=vec4(k*uK,0.);}`;
+ vec3 L=vL*clamp(1.+.8*dot(n,vD),.32,2.);L=L*(1.+L*.03)/(1.+L*.17)*1.14;L*=min(1.,1.08/max(lum(L),.01));vec3 k=c.rgb*sqrt(L+.015);k=max(k,c.rgb*e*uEm)+c.rgb*e*uEm*.35;o=vec4(k*uK,0.);}`;
 // How much there is around a spot for haze and dust to hang in: a small smoothed map of the scene, so rays fade out over empty black.
+// Round objects (pots, barrels, pillars): the outline of the art is spun around its middle into a real solid, and the art is wrapped around it.
+// Rings run up the side and then close the top. The far side, which the game never drew, mirrors the front.
+const LSEG=24,LRNG=16,LCAP=3;
+const RT_VL=RT_C+`
+layout(location=1) in vec4 aA;layout(location=2) in vec4 aB;uniform sampler2D uP;uniform mat4 uM;uniform ivec2 uSz;uniform float uS,uAx,uSl;out vec3 vQ;out vec3 vN;out vec2 vW;flat out vec4 vI;flat out float vT;out float vK;
+float rad(int k){return texelFetch(uP,ivec2(clamp(k,0,31),int(aB.w)),0).r*63.75;}
+void main(){int q=gl_VertexID/6,c=gl_VertexID%6,j=q/${LSEG},i=q%${LSEG};int di=(c==1||c==2||c==4)?1:0,r=j+((c==2||c==4||c==5)?1:0);float a=6.2831853*float(i+di)/${LSEG}.,R,z,cap=0.;vec3 n;
+ if(j<${LRNG}){float t=float(r)/${LRNG}.;int k=int(t*31.+.5);R=rad(k);z=aA.w*t;n=normalize(vec3(cos(a),sin(a)*.8,clamp((rad(k-2)-rad(k+2))/(aA.w*4./31.+.01)*.6,-1.2,1.2)));}
+ else{R=rad(31)*(1.-float(r-${LRNG})/${LCAP}.);z=aA.w;n=vec3(0.,0.,1.);cap=1.;}
+ vec3 p=vec3(cos(a)*R,sin(a)*R*.55,z);vQ=p;vN=n;vW=aA.xy+p.xy;vI=aB;vT=aA.w;vK=cap;
+ gl_Position=uM*vec4((vW.x-float(uSz.x)*.5)*uAx,float(uSz.y)*.5-(vW.y-z*uSl),(aA.z+z)*uS,1.);}`;
+const RT_FL=RT_C+`
+uniform sampler2D uL,uD,uC;uniform ivec2 uSz;uniform float uEm,uK;in vec3 vQ;in vec3 vN;in vec2 vW;flat in vec4 vI;flat in float vT;in float vK;out vec4 o;
+void main(){vec2 u=vI.xy+vec2(vQ.x,(vK>.5?vQ.y:abs(vQ.y))-vQ.z);vec4 c=vec4(0.);for(int i=0;i<7;i++){c=texelFetch(uC,ivec2(floor(u)),0);if(c.a>.4)break;u.x-=sign(vQ.x)*.8;if(i>2)u.y+=.8;}if(c.a<.4)discard;
+ vec3 n=normalize(vN);vec2 mx=vec2(uSz)-.5;vec3 L,D;if(vK>.5){vec2 g=vW-vQ.xy;float w=length(vQ.xy)+5.;L=(textureLod(uL,clamp(g+vec2(w,2.)+uOf,vec2(.5),mx)/TS,0.).rgb+textureLod(uL,clamp(g+vec2(-w,2.)+uOf,vec2(.5),mx)/TS,0.).rgb+textureLod(uL,clamp(g+vec2(0.,w)+uOf,vec2(.5),mx)/TS,0.).rgb)/3.;}
+ else{vec2 g=clamp(vW+n.xy*vec2(4.,3.5)+uOf,vec2(.5),mx)/TS;L=textureLod(uL,g,0.).rgb;D=textureLod(uD,g,0.).xyz;L*=clamp(.62+.8*dot(n,vec3(D.xy,D.z*.35))/(lum(L)+.02),.24,1.7)*mix(.72,1.,clamp(vQ.z/5.,0.,1.));}
+ L=L*(1.+L*.03)/(1.+L*.17)*1.14;float e=clamp((1.-c.a)*2.,0.,1.);vec3 k=c.rgb*sqrt(L+.012);k=max(k,c.rgb*e*uEm)+c.rgb*e*uEm*.35;o=vec4(k*uK,0.);}`;
 const RT_AIR='uniform sampler2D uAr;uniform vec2 uCo;float air(vec2 p){return textureLod(uAr,(p+uCo)/vec2(288.,272.),0.).r;}';
 // Visible rays: thin sheets of lit air stacked above the floor, so they shift against the ground when the view tilts.
 const RT_VB=RT_C+`
@@ -2112,10 +2195,13 @@ function rtInit(){if(RT.ok)return true;if(!glInit())throw new Error('this browse
  // Light needs more range than an ordinary picture, so it lives in half-float textures, which every phone with WebGL 2 graphics offers.
  if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw new Error('this phone’s graphics can’t store the light');
  RT.f16={i:gl.RGBA16F,t:gl.HALF_FLOAT};const mk=()=>{const a=rtTex(256,240,RT.f16,true),b=rtTex(256,240,RT.f16,true),f=rtFb(a,b);if(!f)throw new Error('this phone’s graphics can’t store the light');return{a,b,f};};
- RT.N=mk();RT.T=mk();RT.H=[mk(),mk()];RT.A=mk();RT.F=mk();RT.texE=rtTex(256,240,{i:gl.RGBA8,t:gl.UNSIGNED_BYTE},false);
+ RT.N=mk();RT.T=mk();RT.H=[mk(),mk()];RT.A=mk();RT.F=mk();RT.texE=rtTex(256,240,{i:gl.RGBA8,t:gl.UNSIGNED_BYTE},false);RT.texU=rtTex(256,240,{i:gl.RGBA8,t:gl.UNSIGNED_BYTE},false);
+ RT.texG=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,RT.texG);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,256,GTH,0,gl.RG,gl.UNSIGNED_BYTE,null);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
  RT.texA=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,RT.texA);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,36,34,0,gl.RED,gl.UNSIGNED_BYTE,null);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
- RT.pT=rtProg(RT_VQ,RT_TRACE);RT.pM=rtProg(RT_VQ,RT_TEMP);RT.pB=rtProg(RT_VQ,RT_BLUR);RT.pS=rtProg(RT_VS,RT_FS);RT.pC=rtProg(RT_VC,RT_FC);RT.pR=rtProg(RT_VB,RT_FB);RT.pD=rtProg(RT_VD,RT_FD);
- RT.pBr=rtProg(RT_VQ,RT_BR);RT.pBg=rtProg(RT_VQ,RT_BG);RT.pP=rtProg(RT_VQ,RT_POST);RT.vao=gl.createVertexArray();RT.ok=true;RT.reset=true;return true;}
+ RT.pT=rtProg(RT_VQ,RT_TRACE);RT.pM=rtProg(RT_VQ,RT_TEMP);RT.pB=rtProg(RT_VQ,RT_BLUR);RT.pS=rtProg(RT_VS,RT_FS);RT.pC=rtProg(RT_VC,RT_FC);RT.pL=rtProg(RT_VL,RT_FL);RT.pR=rtProg(RT_VB,RT_FB);RT.pD=rtProg(RT_VD,RT_FD);
+ RT.pBr=rtProg(RT_VQ,RT_BR);RT.pBg=rtProg(RT_VQ,RT_BG);RT.pP=rtProg(RT_VQ,RT_POST);RT.vao=gl.createVertexArray();
+ RT.texP=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,RT.texP);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,32,LMAX,0,gl.RED,gl.UNSIGNED_BYTE,null);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+ RT.vaoL=gl.createVertexArray();gl.bindVertexArray(RT.vaoL);RT.bufL=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,RT.bufL);gl.bufferData(gl.ARRAY_BUFFER,LMAX*32,gl.DYNAMIC_DRAW);for(const[l,o]of[[1,0],[2,16]]){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,32,o);gl.vertexAttribDivisor(l,1);}gl.bindVertexArray(null);RT.ok=true;RT.reset=true;return true;}
 // Screen-size buffers: the lit scene (with smoothed edges where the phone can) and three sizes of glow.
 function rtSize(w,h){if(RT.sw===w&&RT.sh===h)return;const gl=G.gl;if(RT.sc){for(const t of[RT.sc.t,...RT.sc.b.flatMap(b=>[b.t,b.u])])gl.deleteTexture(t);for(const f of[RT.sc.f,...RT.sc.b.flatMap(b=>[b.f,b.g])])gl.deleteFramebuffer(f);
    if(RT.sc.ms){gl.deleteFramebuffer(RT.sc.ms);gl.deleteRenderbuffer(RT.sc.rc);}gl.deleteRenderbuffer(RT.sc.rd);}
@@ -2128,33 +2214,35 @@ function rtSize(w,h){if(RT.sw===w&&RT.sh===h)return;const gl=G.gl;if(RT.sc){for(
  sc.b=[4,8,16].map(d=>{const bw=Math.max(2,w/d|0),bh=Math.max(2,h/d|0),t=rtTex(bw,bh,RT.f16,true),u=rtTex(bw,bh,RT.f16,true);return{w:bw,h:bh,t,u,f:rtFb(t),g:rtFb(u)};});gl.bindFramebuffer(gl.FRAMEBUFFER,null);RT.sw=w;RT.sh=h;}
 
 /* ---------- finding the lights: glowing pixels are gathered into lamps ---------- */
-const airS=new Float32Array(36*34),airB=new Uint8Array(36*34),cellE=new Float32Array(36*34*7),cellF=new Uint8Array(36*34*2);
+const airS=new Float32Array(36*34),airB=new Uint8Array(36*34),cellE=new Float32Array(36*34*8),cellF=new Uint8Array(36*34*2);
 function rtLights(m){const W=G.W,H=G.H,ex=G.ex,px=G.rgba,cam=RT.cam,ox=cam.h&7,oy=cam.v&7,cw=36,c=cellE,f2=cellF;c.fill(0);f2.fill(0);airS.fill(0);RT.co=[ox,oy];let any=false,odd=false,sum=0,cnt=0,hm=0;
  // The console's own brightness dial: while a game fades to black, judge the scene by how bright it really is and let the rays fade too.
  const r0=game.sys==='snes'?snap().R[0]:15;let br=r0&128?0:(r0&15)/15;const br1=br||1;
- for(let y=0;y<H;y++){const cy=(y+oy>>3)*cw;for(let x=0;x<W;x++){const i=(y*256+x)*4,e=ex[i],z=ex[i+3];if(z>hm)hm=z;
+ for(let y=0;y<H;y++){const cy=(y+oy>>3)*cw;for(let x=0;x<W;x++){const i=(y*256+x)*4,e=ex[i],z=px[i+3];if(z>hm)hm=z;
    if((x+y&3)===0&&ex[i+2]<100){const l=px[i]*.3+px[i+1]*.59+px[i+2]*.11;airS[cy+(x+ox>>3)]+=l;if(l>9*br1){sum+=l;cnt++;}}
-   if(e<10)continue;any=true;const kc=cy+(x+ox>>3),k=kc*7,w=e/255,r=px[i]/255,g=px[i+1]/255,b=px[i+2]/255;if(e&1){odd=true;if(g<r*.64){if(f2[kc*2]<200)f2[kc*2]++;}else if(g>r*.68&&f2[kc*2+1]<200)f2[kc*2+1]++;}c[k]+=w;c[k+1]+=w*x;c[k+2]+=w*y;c[k+3]+=w*px[i+3]/4;c[k+4]+=w*r*r;c[k+5]+=w*g*g;c[k+6]+=w*b*b;}}
+   if(e<10)continue;any=true;const kc=cy+(x+ox>>3),k=kc*8,q=ex[i+3],w=e/255,r=px[i]/255,g=px[i+1]/255,b=px[i+2]/255;if(e&1){odd=true;if(g<r*.64){if(f2[kc*2]<200)f2[kc*2]++;}else if(g>r*.68&&f2[kc*2+1]<200)f2[kc*2+1]++;}c[k]+=w;c[k+1]+=w*x;c[k+2]+=w*(y+(q>=64?q&63:0));c[k+3]+=w*z/4;if(q>=128)c[k+7]+=w;c[k+4]+=w*r*r;c[k+5]+=w*g*g;c[k+6]+=w*b*b;}}
  // Something with flame colors is only a flame if orange and yellow meet in it. Gold, wood and flowers fail that test and stay ordinary.
  if(odd)for(let cy=0;cy<34;cy++)for(let cx=0;cx<cw;cx++){const kc=cy*cw+cx;if(!f2[kc*2]&&!f2[kc*2+1])continue;let o=0,l=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=cx+i,b=cy+j;if(a<0||b<0||a>=cw||b>=34)continue;o+=f2[(b*cw+a)*2];l+=f2[(b*cw+a)*2+1];}
-  if(o>=5&&l>=5&&o<l*7&&l<o*7)continue;c.fill(0,kc*7,kc*7+7);for(let y=Math.max(0,cy*8-oy);y<Math.min(H,cy*8-oy+8);y++)for(let x=Math.max(0,cx*8-ox);x<Math.min(W,cx*8-ox+8);x++){const i=(y*256+x)*4;if(ex[i]&1)ex[i]=0;}}
+  if(o>=5&&l>=5&&o<l*7&&l<o*7)continue;c.fill(0,kc*8,kc*8+8);for(let y=Math.max(0,cy*8-oy);y<Math.min(H,cy*8-oy+8);y++)for(let x=Math.max(0,cx*8-ox);x<Math.min(W,cx*8-ox+8);x++){const i=(y*256+x)*4;if(ex[i]&1)ex[i]=0;}}
  for(let y=0;y<34;y++)for(let x=0;x<cw;x++){let s=0,w=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=x+i,b=y+j;if(a<0||b<0||a>=cw||b>=34)continue;const q=(i?1:2)*(j?1:2);s+=airS[b*cw+a]*q;w+=q;}const t=Math.max(0,Math.min(1,(s/w/4080-.03)/.2));airB[y*cw+x]=t*t*(3-2*t)*255;}
  // how dark the scene is, eased over a couple of seconds, so caves and night scenes settle into deeper shadow on their own
  if(!br&&cnt>W*H*.01)br=1;RT.br=br;const av=cnt>W*H*.006?sum/cnt/br1:90,dk=br<.12?RT.dark:Math.max(0,Math.min(1,(80-av)/42));RT.dark=RT.reset?dk:RT.dark+(dk-RT.dark)*.015;RT.hm=Math.max(6,hm/4*RT.hs+2);
- const out=[],t=RT.t;if(any)for(let k=0;k<c.length;k+=7){const n=c[k];if(n<1.2)continue;out.push({x:c[k+1]/n,y:c[k+2]/n,z:c[k+3]/n*RT.hs+4.5,r:c[k+4]/n,g:c[k+5]/n,b:c[k+6]/n,n});}
+ const out=[],t=RT.t;if(any)for(let k=0;k<c.length;k+=8){const n=c[k];if(n<1.2)continue;const wl=c[k+7]>n*.5;out.push({x:c[k+1]/n,y:c[k+2]/n,wl,z:c[k+3]/n*RT.hs+(wl?0:4.5),r:c[k+4]/n,g:c[k+5]/n,b:c[k+6]/n,n});}
  for(const d of G.cards){if(!d.em)continue;out.push({x:(d.box?d.box.x+d.ex:d.fx),y:d.fy-2,z:(d.g4||0)/4*RT.hs+Math.max(3,(d.ft&&d.box?d.ft-d.box.y:d.h)-d.ey),r:d.er,g:d.eg,b:d.eb,n:d.em,sp:1});}
  out.sort((a,b)=>b.n-a.n);const L=[];
- for(const a of out){const j=L.find(q=>!q.sp&&!a.sp&&Math.abs(q.x-a.x)<11&&Math.abs(q.y-a.y)<11);if(j){const w=a.n/(j.n+a.n);for(const k of['x','y','z','r','g','b'])j[k]+=(a[k]-j[k])*w;j.n+=a.n;}else L.push({...a});}
+ for(const a of out){const j=L.find(q=>!q.sp&&!a.sp&&Math.abs(q.x-a.x)<11&&Math.abs(q.y-a.y)<11&&Math.abs(q.z-a.z)<13);if(j){const w=a.n/(j.n+a.n);for(const k of['x','y','z','r','g','b'])j[k]+=(a[k]-j[k])*w;j.n+=a.n;}else L.push({...a});}
  const R=[];for(const q of studioLights())R.push(q);
  const pw=a=>Math.min(1.5,Math.sqrt(a.n/24)),tot=L.reduce((q,a)=>q+pw(a),0),sh=tot>5?Math.pow(5/tot,.6):1;
  for(const a of L){const p=pw(a)*m.lamp*sh,mx=Math.max(a.r,a.g,a.b,.05),warm=a.r>a.b*1.8?1:.25,s=a.x*.7+a.y*1.3,fl=1+warm*(.09*Math.sin(t*9.1+s)*Math.sin(t*5.3+s*.7)+.05*Math.sin(t*23+s));
   // pull the color toward the lamp's own hue so firelight reads warm and stained glass throws its colors
   const k=1/mx,cr=[a.r*k,a.g*k,a.b*k].map(v=>Math.pow(v,1.15));if(warm>.9){cr[0]=1;cr[1]=.36+.16*cr[1];cr[2]=.07+.1*cr[2];}
-  R.push({x:a.x,y:a.y+(a.sp?0:2.5),z:a.z,rad:9+7*p,range:46+58*p,c:cr.map(v=>v*p*2.6*fl)});}
+  R.push({x:a.x,y:a.y+(a.sp?0:a.wl?5:2.5),z:a.z,rad:9+7*p,range:46+58*p,c:cr.map(v=>v*p*2.6*fl)});}
  RT.n=Math.min(RTMAX,R.length);for(let i=0;i<RT.n;i++){const q=R[i];RT.la.set([q.x,q.y,q.z,q.rad],i*4);RT.lb.set([q.c[0],q.c[1],q.c[2],q.range],i*4);}RT.lights=R;}
 
 /* ---------- one frame ---------- */
-const NEAR=[];
+// How far walls lean back in the 3D view. Upright walls hide their own front from a high camera, so by default they lean just enough to look the way they were drawn.
+// Seen from the side or from low down there's no need for that, so they straighten up as the camera turns.
+const wallLean=(tilt,yaw)=>{const s=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);},d=180/Math.PI;return Math.max(0,Math.min(1,(game.profile.rt.lean??70)/100))*(1-s(9,38,Math.abs(yaw)*d))*(1-.8*s(32,64,tilt*d));};
 function rtUse(p){G.gl.useProgram(p.p);RT.u=p.u;}
 function rtBind(n,name,tex){const gl=G.gl;if(RT.u[name]==null)return;gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(RT.u[name],n);}
 const u1=(n,v)=>{if(RT.u[n]!=null)G.gl.uniform1f(RT.u[n],v);},ui=(n,v)=>{if(RT.u[n]!=null)G.gl.uniform1i(RT.u[n],v);},u3=(n,v)=>{if(RT.u[n]!=null)G.gl.uniform3f(RT.u[n],v[0],v[1],v[2]);},u2=(n,a,b)=>{if(RT.u[n]!=null)G.gl.uniform2f(RT.u[n],a,b);};
@@ -2166,32 +2254,47 @@ function rtTrace(m,skip){const gl=G.gl,W=G.W,H=G.H,cam=camera(snap()),n=RT.wrap=
  const az=m.az*Math.PI/180,el=Math.max(8,Math.min(82,m.el))*Math.PI/180;RT.sun=[Math.cos(az),Math.sin(az),Math.tan(el)];
  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,H,gl.RGBA,gl.UNSIGNED_BYTE,G.rgba.subarray(0,256*H*4));
  gl.bindTexture(gl.TEXTURE_2D,RT.texE);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,H,gl.RGBA,gl.UNSIGNED_BYTE,G.ex.subarray(0,256*H*4));gl.bindTexture(gl.TEXTURE_2D,RT.texA);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,36,34,gl.RED,gl.UNSIGNED_BYTE,airB);
+ gl.bindTexture(gl.TEXTURE_2D,RT.texG);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,Math.min(GTH,H+64),gl.RG,gl.UNSIGNED_BYTE,G.gt);
+ if(G.cards.length){gl.bindTexture(gl.TEXTURE_2D,G.texA);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,Math.min(512,G.pack.y+G.pack.rh+1),gl.RGBA,gl.UNSIGNED_BYTE,G.atlas);}
  // On the lighter setting the picture still moves every frame; only the light waits a turn, carried along with the scenery.
  if(skip){RT.of=[dx,dy];RT.f++;return;}RT.tc=RT.cam;RT.dl=[dx,dy];RT.of=[0,0];
  gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(RT.vao);gl.viewport(0,0,256,240);
  const H0=RT.H[RT.cur],H1=RT.H[RT.cur^1];RT.cur^=1;RT.f++;
- rtUse(RT.pT);rtCommon(m);rtBind(0,'uT',G.tex);rtBind(1,'uE',RT.texE);rtBind(2,'uP',RT.F.a);u1('uHm',RT.hm);u1('uF',RT.f%65521);u1('uSoft',m.soft);u1('uBn',m.bounce*1.25);u3('uSunC',m.key);u3('uSky',m.sky);u3('uAmb',m.amb);ui('uRays',RT.q>1?2:1);
+ rtUse(RT.pT);rtCommon(m);rtBind(0,'uT',G.tex);rtBind(1,'uE',RT.texE);rtBind(2,'uP',RT.F.a);rtBind(3,'uG',RT.texG);rtBind(4,'uC',G.texA);rtCast();u1('uHm',RT.hm);u1('uF',RT.f%65521);u1('uSoft',m.soft);u1('uBn',m.bounce*1.25);u3('uSunC',m.key);u3('uSky',m.sky);u3('uAmb',m.amb);ui('uRays',RT.q>1?2:1);
  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.N.f);gl.drawArrays(gl.TRIANGLES,0,3);
- rtUse(RT.pM);rtCommon(m);rtBind(0,'uN0',RT.N.a);rtBind(1,'uN1',RT.N.b);rtBind(2,'uH0',H0.a);rtBind(3,'uH1',H0.b);u1('uRs',RT.reset?1:0);u1('uMx',RT.fast>0?3:paused&&!dx&&!dy?56:14);gl.bindFramebuffer(gl.FRAMEBUFFER,RT.T.f);gl.drawArrays(gl.TRIANGLES,0,3);
- rtUse(RT.pB);rtCommon(m);for(const[i,o,s]of[[RT.T,H1,1],[H1,RT.A,2],[RT.A,RT.F,4]]){rtBind(0,'uN0',i.a);rtBind(1,'uN1',i.b);ui('uSt',s);gl.bindFramebuffer(gl.FRAMEBUFFER,o.f);gl.drawArrays(gl.TRIANGLES,0,3);}
+ rtUse(RT.pM);rtCommon(m);rtBind(0,'uN0',RT.N.a);rtBind(1,'uN1',RT.N.b);rtBind(2,'uH0',H0.a);rtBind(3,'uH1',H0.b);u1('uRs',RT.reset?1:0);u1('uMx',RT.fast>0?3:paused&&!dx&&!dy?56:14);gl.bindFramebuffer(gl.FRAMEBUFFER,H1.f);gl.drawArrays(gl.TRIANGLES,0,3);
+ rtUse(RT.pB);rtCommon(m);for(const[i,o,s]of[[H1,RT.T,1],[RT.T,RT.A,2],[RT.A,RT.F,4]]){rtBind(0,'uN0',i.a);rtBind(1,'uN1',i.b);ui('uSt',s);gl.bindFramebuffer(gl.FRAMEBUFFER,o.f);gl.drawArrays(gl.TRIANGLES,0,3);}
  RT.reset=false;if(RT.fast>0)RT.fast--;}
+// The solid behind a round object's art: where its middle touches the ground, how tall it is, and its radius all the way up.
+const latheP=new Uint8Array(32*LMAX),latheD=new Float32Array(8*LMAX);
+function roundOf(c){const rows=Math.min(c.h,(c.ft||c.fy)-c.box.y),at=G.at32;if(rows<6||rows>64)return null;const l=[],r=[];let cx=0,n=0;for(let y=0;y<rows;y++){let a=999,b=-1;for(let x=0;x<c.w;x++)if(at[(c.ay+y)*512+c.ax+x]>>>24){if(x<a)a=x;b=x+1;}l.push(a);r.push(b);if(b>0){cx+=(a+b)/2;n++;}}if(n<6)return null;cx/=n;
+ const wd=l.map((a,y)=>r[y]<0?0:Math.max(cx-a,r[y]-cx)),sm=wd.map((v,y)=>{const a=wd[y-1]??v,b=wd[y+1]??v;return Math.max(Math.min(a,b),Math.min(v,Math.max(a,b)));}),hw=y=>sm[Math.max(0,Math.min(rows-1,Math.round(y)))],base=(hw(rows-1)+hw(rows-2)+hw(rows-3))/3,yc=rows-.55*base;let yt=0;while(yt<yc-2&&yt<.55*hw(yt))yt+=.5;const zt=yc-yt;if(zt<3)return null;
+ const p=[];for(let k=0;k<32;k++){const y=yc-zt*k/31;p.push(Math.min(255,Math.round((hw(y-.7)+hw(y)+hw(y+.7))/3*4)));}return{cx,yc,zt,p};}
+function rtRound(m,K){const L=G.cards.filter(c=>c.rd).slice(0,LMAX),n=L.length;if(!n)return;const gl=G.gl;L.forEach((c,i)=>{const q=c.rd;latheP.set(q.p,i*32);latheD.set([c.box.x+q.cx,c.box.y+q.yc,(c.g4||0)/4,q.zt,c.ax+q.cx,c.ay+q.yc,0,i],i*8);});
+ rtUse(RT.pL);rtCommon(m);gl.bindVertexArray(RT.vaoL);gl.bindBuffer(gl.ARRAY_BUFFER,RT.bufL);gl.bufferSubData(gl.ARRAY_BUFFER,0,latheD.subarray(0,n*8));gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,RT.texP);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,32,n,gl.RED,gl.UNSIGNED_BYTE,latheP.subarray(0,n*32));
+ rtBind(0,'uC',G.texA);rtBind(1,'uP',RT.texP);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u1('uS',G.sz);u1('uAx',G.ax);u1('uSl',G.sl);u1('uEm',1.15);u1('uK',K);gl.drawArraysInstanced(gl.TRIANGLES,0,LSEG*(LRNG+LCAP)*6,n);}
+// Everyone who can block light this frame, biggest first: where they stand, how tall they are, and where their picture is.
+// Sprites are drawn from a little above, so a character is a bit shorter than its picture.
+function rtCast(){const L=[];for(const c of G.cards){if(!c.shadow||!c.box)continue;const ft=c.ft||c.fy,z=(c.g4||0)/4*RT.hs;for(const p of c.parts||[c.box]){const pf=p===c.box?ft:Math.min(ft,p.y+p.h),own=ft-pf>10,rows=Math.max(2,Math.min(p.h,pf-p.y));   // a piece well above the feet belongs to someone standing further back
+   L.push([p.x+p.w/2,c.rd?c.box.y+c.rd.yc:(own?pf:ft)-1.5,z+(own?0:(ft-pf)*.85),rows,c.ax+p.x-c.box.x,c.ay+p.y-c.box.y,p.w,1/.85]);}}
+ L.sort((a,b)=>b[3]*b[6]-a[3]*a[6]);RT.nc=Math.min(CASTMAX,L.length);for(let i=0;i<RT.nc;i++){const q=L[i];RT.ca.set(q.slice(0,4),i*4);RT.cb.set(q.slice(4),i*4);RT.hm=Math.max(RT.hm,q[2]+q[3]*.85+1);}
+ const gl=G.gl;ui('uNC',RT.nc);if(RT.u.uCa!=null){gl.uniform4fv(RT.u.uCa,RT.ca);gl.uniform4fv(RT.u.uCb,RT.cb);}}
 // After any change to the lighting or the scene's paint, forget old light quickly so the picture answers right away.
 function rtSig(m){let k=G.fxv|0;if(paused)for(let i=0;i<RT.n*4;i++)k=Math.imul(k,31)+Math.round(RT.la[i])|0;const q=k+JSON.stringify(m,(a,v)=>typeof v==='number'?Math.round(v*40):v);if(q!==RT.sig){RT.sig=q;RT.fast=6;}}
 function rtDraw(){rtInit();const gl=G.gl,c=$('#gl'),r=c.getBoundingClientRect(),zz=G.on?1:PZ.z||1,cap=RT.q>1?2:1.5,dpr=Math.min(cap,devicePixelRatio||1),w=Math.max(1,Math.round(r.width/zz*dpr)),h=Math.max(1,Math.round(r.height/zz*dpr));
  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}RT.t=performance.now()/1000;RT.hs=Math.max(.5,S.depth/100);const m=RT.m=moodEase(moodNow()),side=game.profile.depth.style==='side';
  rtTrace(m,RT.q<2&&(RT.f&1)===1&&!paused);rtSize(w,h);
  G.ax=S.aspect==='pixel'||game.sys!=='snes'?1:(4/3)/(256/G.H);G.side=side;
- let tilt=0,lev=1,V;
+ let tilt=0,yaw=0,lev=1,V;
  if(G.on){G.flatK+=((S.talkFlat&&TX.on&&!photo?1:0)-G.flatK)*.12;if(G.flatK<.002)G.flatK=0;lev=1-G.flatK;const now=RT.t,bt=side?3+2*Math.sin(now*.21):S.tilt,sway=side?5*Math.sin(now*.13):0;
-  tilt=Math.max(0,Math.min(75,bt+G.ot+G.pt))*lev*Math.PI/180;const yaw=(G.oy+G.py+sway)*lev*Math.PI/180,fov=26*Math.PI/180,as=w/h;let rad=Math.max(G.H/2,G.W/2*G.ax/as)/Math.tan(fov/2);rad*=(1-.2*Math.sin(tilt))*G.zoom;
+  tilt=Math.max(0,Math.min(75,bt+G.ot+G.pt))*lev*Math.PI/180;yaw=(G.oy+G.py+sway)*lev*Math.PI/180;const fov=26*Math.PI/180,as=w/h;let rad=Math.max(G.H/2,G.W/2*G.ax/as)/Math.tan(fov/2);rad*=(1-.2*Math.sin(tilt))*G.zoom;
   const eye=[Math.sin(yaw)*Math.sin(tilt)*rad,-Math.cos(yaw)*Math.sin(tilt)*rad,Math.cos(tilt)*rad];V=m4.look(eye,[0,0,0],[-Math.sin(yaw),Math.cos(yaw),0]);G.M=m4.mul(m4.persp(fov,as,rad*.1,rad*4),V);G.inv=m4.inv(G.M);}
  else{const sx=S.motion?Math.sin(G.oy*Math.PI/180)*1.6:0,sy=S.motion?Math.sin(G.ot*Math.PI/180)*1.6:0,X=2/(G.W*G.ax),Y=2/G.H;V=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];G.M=[X,0,0,0,0,Y,0,0,sx*X,sy*Y,-1/200,0,0,0,0,1];}
  G.R=[V[0],V[4],V[8]];G.U=[V[1],V[5],V[9]];G.F=[-V[2],-V[6],-V[10]];
  const K=1,sc=RT.sc;gl.bindFramebuffer(gl.FRAMEBUFFER,sc.ms||sc.f);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
- rtUse(RT.pS);rtCommon(m);rtBind(0,'uT',G.tex);rtBind(1,'uE',RT.texE);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u1('uS',S.depth/100*lev);u1('uAx',G.ax);u1('uRel',m.relief);u1('uEm',1.15);u1('uK',K);u1('uSide',side&&G.on?1:0);u3('uHaze',[.72,.8,.92]);rtRipples();
+ rtUse(RT.pS);rtCommon(m);if(G.hasUn){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,RT.texU);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,G.H,gl.RGBA,gl.UNSIGNED_BYTE,G.un.subarray(0,256*G.H*4));}rtBind(4,'uU',RT.texU);rtBind(0,'uT',G.tex);rtBind(1,'uE',RT.texE);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);G.sl=G.on?wallLean(tilt,yaw):1;G.behind=Math.abs(yaw)>.07||1-G.sl>Math.tan(tilt)*.9;G.sz=S.depth/100*lev;u1('uS',G.sz);u1('uSl',G.sl);u1('uAx',G.ax);u1('uRel',m.relief);u1('uEm',1.15);u1('uK',K);u1('uSide',side&&G.on?1:0);u3('uHaze',[.72,.8,.92]);rtRipples();
  gl.bindVertexArray(G.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,G.on||S.motion?G.nv:6,G.W*G.H);
- const n=G.cards.length;if(n){const d=G.cardData;G.cards.forEach((q,i)=>d.set([q.fx,q.fy,q.z,3+(q.lift||0),q.w,q.h,q.ax,q.ay],i*8));rtUse(RT.pC);rtCommon(m);gl.bindVertexArray(G.vao4);gl.bindBuffer(gl.ARRAY_BUFFER,G.cardBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,d.subarray(0,n*8));
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.texA);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,Math.min(512,G.pack.y+G.pack.rh+1),gl.RGBA,gl.UNSIGNED_BYTE,G.atlas);
+ if(G.on)rtRound(m,K);const cl=G.on?G.cards.filter(q=>!q.rd):G.cards,n=cl.length;if(n){const d=G.cardData;cl.forEach((q,i)=>d.set([q.fx,q.fy,q.z,3+(q.lift||0),q.w,q.h,q.ax,q.ay],i*8));rtUse(RT.pC);rtCommon(m);gl.bindVertexArray(G.vao4);gl.bindBuffer(gl.ARRAY_BUFFER,G.cardBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,d.subarray(0,n*8));
   rtBind(0,'uC',G.texA);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u3('uR',G.R);u3('uU',G.U);u3('uFw',G.F);u1('uAx',G.ax);u1('uEm',1.15);u1('uK',K);u1('uLift',G.on?1:0);if(!G.on)gl.disable(gl.DEPTH_TEST);gl.drawArraysInstanced(gl.TRIANGLES,0,6,n);gl.enable(gl.DEPTH_TEST);}
  const beam=m.beam*RT.br,dust=m.dust*RT.br;if(beam>.01||dust>.01){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.bindVertexArray(RT.vao);
   if(beam>.01){const N=G.on?6:3;rtUse(RT.pR);rtCommon(m);rtBind(0,'uAr',RT.texA);u2('uCo',RT.co[0],RT.co[1]);rtBind(1,'uE',RT.texE);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u1('uAx',G.ax);u1('uZ0',4);u1('uDz',30/N);u3('uSunC',m.key);u1('uBeam',beam*.62/N*lev);u1('uFog',beam*.13/N*lev);u1('uK',K);gl.drawArraysInstanced(gl.TRIANGLES,0,6,N);}
@@ -3234,15 +3337,19 @@ function renderFun(){renderAch();renderGhost();renderChals();renderTr();for(cons
  $('#rpOn').checked=!!S.replay;$('#chalSecsRow').hidden=$('#chalType').value==='reach';}
 
 /* ==================== LIGHT STUDIO: paint depth and light onto a game, right on its screen ==================== */
-const STU={on:false,tab:'mood',brush:'wall',size:0,x:true,sure:new Set(),undo:[],redo:[],stroke:null,lamp:-1,live:new Map(),scan:0,play:false,drag:null,miss:new Map()};
-const BRUSH={wall:['🧱','Wall front','Drag over the front of a wall. It slopes up from its foot, blocks light and throws shadows.'],
+const STU={on:false,tab:'mood',brush:'base',shape:'round',shapeH:0,size:0,x:true,sure:new Set(),undo:[],redo:[],stroke:null,lamp:-1,live:new Map(),scan:0,play:false,drag:null,miss:new Map()};
+const BRUSH={base:['📐','Wall base','Trace the line where a wall meets the floor. The app works out the wall above it: its front, its top, and how high it stands.'],
+ wall:['🧱','Wall front','Drag over the front of a wall, all the way down to its foot. Each row stands a little higher than the one below.'],
  top:['⬛','Wall top','Drag over the flat tops of walls, so they sit at wall height.'],
+ shape:['🏺','3D shape','Pick a shape, then tap an object to turn it into real 3D. Drag over it if a tap misses part of it.'],
  up:['⬆️','Raise','Each stroke lifts what you touch a little: blocks, tables, ledges.'],down:['⬇️','Lower','Each stroke sinks what you touch a little: pits, pools, paths.'],
- stand:['🌳','Stands up','For trees, signs, pots and pillars: they stand like cutouts and cast their own shadow.'],
+ stand:['🌳','Stands up','For trees, signs and fences: tap one and it stands up like a cutout, casting its own shadow.'],
  glow:['🔥','Glows','For torches, windows, lava, screens, magic. The light takes the color of what you touch. Works on characters and shots too.'],
  dim:['🚫','Never glows','For gold, hair or anything the app wrongly treats as a flame.'],
  water:['💧','Water','Ripples, glints and reflections of nearby lamps.'],shine:['✨','Shiny','For metal, ice, polished floors and gems: highlights follow the light.'],
  clear:['🧽','Clear','Takes everything off what you touch, back to plain floor.']};
+const SHAPES={round:['🏺','Round','Pots, barrels, pillars, tree trunks: spun into a solid.'],box:['📦','Box','Crates, chests, tables: a straight front and a flat top.'],dome:['🪨','Dome','Bushes, rocks, slimes: rounded all over.'],
+ stairs:['🪜','Stairs','Each step sits a little higher than the one in front.'],roof:['🏠','Roof','Slopes up from its lower edge. Works on top of a painted wall.']};
 const sdep=()=>game.profile.depth,srt=()=>game.profile.rt;
 const stuSnap=()=>JSON.stringify({d:sdep(),r:srt()});
 function stuPush(){STU.undo.push(stuSnap());if(STU.undo.length>40)STU.undo.shift();STU.redo=[];stuBtns();}
@@ -3285,8 +3392,13 @@ $('#stuPlace').onchange=e=>{const r=srt();stuPush();if(e.target.value==='here'){
 
 /* ---------- painting ---------- */
 function renderBrush(){$('#stuBr').innerHTML='';for(const[k,[i,n]]of Object.entries(BRUSH)){const b=document.createElement('button');b.className='chipb'+(STU.brush===k?' on':'');b.innerHTML=`<span>${i}</span>${n}`;b.onclick=()=>{STU.brush=k;renderBrush();};$('#stuBr').appendChild(b);}
- $('#stuHint').textContent=BRUSH[STU.brush][2];$('#stuSize').value=STU.size;$('#stuX').checked=STU.x;$('#stuWall').value=srt().wallH||0;$('#stuWallN').textContent=srt().wallH?srt().wallH+' px':`Automatic (${wallH()} px)`;}
+ $('#stuHint').textContent=BRUSH[STU.brush][2];const sh=STU.brush==='shape';$('#stuShapeBox').hidden=!sh;$('#stuSizeRow').hidden=sh||STU.brush==='base';
+ if(sh){$('#stuShapes').innerHTML='';for(const[k,[i,n]]of Object.entries(SHAPES)){const b=document.createElement('button');b.className='chipb'+(STU.shape===k?' on':'');b.innerHTML=`<span>${i}</span>${n}`;b.onclick=()=>{STU.shape=k;STU.shapeH=0;renderBrush();};$('#stuShapes').appendChild(b);}
+  $('#stuShapeN').textContent=SHAPES[STU.shape][2];$('#stuShapeH').value=STU.shapeH;$('#stuShapeHN').textContent=STU.shapeH?STU.shapeH+' px':'Automatic';$('#stuShapeH').parentElement.hidden=STU.shape==='round';}
+ $('#stuLean').value=srt().lean;$('#stuLeanN').textContent=srt().lean<=5?'Upright':srt().lean>=95?'As drawn':srt().lean+'%';$('#stuSize').value=STU.size;$('#stuX').checked=STU.x;$('#stuWall').value=srt().wallH||0;$('#stuWallN').textContent=srt().wallH?srt().wallH+' px':`Automatic (${wallH()} px)`;}
 $('#stuSize').onchange=e=>STU.size=+e.target.value;$('#stuX').onchange=e=>STU.x=e.target.checked;
+$('#stuShapeH').oninput=e=>{STU.shapeH=+e.target.value;$('#stuShapeHN').textContent=STU.shapeH?STU.shapeH+' px':'Automatic';};
+$('#stuLean').oninput=e=>{srt().lean=+e.target.value;$('#stuLeanN').textContent=srt().lean<=5?'Upright':srt().lean>=95?'As drawn':srt().lean+'%';};$('#stuLean').onchange=()=>saveProfile();
 $('#stuWall').oninput=e=>{srt().wallH=+e.target.value;$('#stuWallN').textContent=srt().wallH?srt().wallH+' px':'Automatic';};$('#stuWall').onchange=()=>saveProfile();
 // The front-most scenery tile under a point, ignoring characters and the HUD.
 function tileAt(s,x,y){x|=0;y|=0;if(x<0||y<0||x>=G.W||y>=G.H)return null;const c=G.code[y*256+x]&0xFF,ovm=overlayMask(s);let w=G.wl[c];if(w>=0&&(x>=G.boxL[y]&&x<=G.boxR[y]||ovm>>w&1))w=G.wl2[c];if(w<0||w>3)return null;
@@ -3295,43 +3407,140 @@ const spriteKeys=(s,sps)=>{const o=new Set();for(const sp of sps)for(let cy=0;cy
 // A stray touch on the floor would lift the whole floor, because every copy of a tile changes together. So tiles your character
 // stands on, or that fill a lot of the screen, only become walls or tops on a second try.
 function floorKeys(){const o=new Set(),s=snap(),h=heroAt();if(h)for(const dx of[-4,0,4])for(const dy of[-3,1]){const t=tileAt(s,h.x+dx,h.y+dy);if(t)o.add(t.key);}return o;}
-function brushTag(k){const d=sdep(),b=STU.brush,st=STU.stroke,wipe=()=>{for(const q of['wall','top','stand','water'])delete d[q][k];};
+// Take a tile's walls, props and shapes off again. Heights you painted by hand stay; heights a shape made go with the shape.
+function unTag(k){const d=sdep(),m=d.maps[k];for(const q of['wall','top','stand','water'])delete d[q][k];if(m&&(d.solid[k]>1||m.w)){delete m.w;if(d.solid[k]>1)delete m.h;if(!Object.keys(m).length)delete d.maps[k];}delete d.solid[k];}
+function brushTag(k){const d=sdep(),b=STU.brush,st=STU.stroke,wipe=()=>unTag(k);
  if((b==='wall'||b==='top')&&st.floor.has(k)&&!STU.sure.has(k)){st.sure.add(k);return;}
  if(b==='wall'||b==='top'||b==='stand'||b==='water'){if(b==='stand'&&(st.cnt.get(k)||0)>24){st.skip++;return;}wipe();d[b][k]=1;if(b==='stand')st.cut.push(k);}
  else if(b==='glow')d.glow[k]=1;else if(b==='dim')d.glow[k]=0;else if(b==='shine')d.shine[k]=5;
  else if(b==='up'||b==='down'){const v=Math.max(-8,Math.min(24,(d.tiles[k]||0)+(b==='up'?2:-2)));if(v)d.tiles[k]=v;else delete d.tiles[k];}
  else{wipe();for(const q of['glow','shine','tiles','maps'])delete d[q][k];}}
-function brushDab(e){const s=snap(),pt=toSnes(e),st=STU.stroke,R=[0,8,14][STU.size],hit=[];
- if(['glow','dim','up','down','clear'].includes(STU.brush)){const all=sprites(s),h=all.find(sp=>{const x=Math.floor(pt.x-sp.x),y=Math.floor(pt.y-sp.y);return x>=0&&y>=0&&x<sp.w&&y<sp.h&&objPix(s,sp,x,y);});
-  if(h){for(const k of spriteKeys(s,cluster(all,h)))if(!st.seen.has(k)){st.seen.add(k);hit.push(k);}}}
+// The line you trace with the wall base brush, drawn as you go.
+function baseLine(){const st=STU.stroke,box=$('#stuPins');let l=box.querySelector('polyline');if(!st||!st.pts.length){box.querySelector('svg')?.remove();return;}
+ if(!l){box.insertAdjacentHTML('beforeend','<svg style="position:absolute;inset:0;width:100%;height:100%"><polyline fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>');l=box.querySelector('polyline');}
+ l.setAttribute('points',st.pts.map(p=>{const c=toCss(p[0],p[1]);return c.left.toFixed(1)+','+c.top.toFixed(1);}).join(' '));}
+function brushDab(e){const s=snap(),pt=toSnes(e),st=STU.stroke,R=STU.brush==='shape'?0:[0,8,14][STU.size],hit=[];if(!st.at)st.at=pt;st.far=Math.max(st.far,Math.hypot(pt.x-st.at.x,pt.y-st.at.y));
+ if(STU.brush==='base'){const l=st.pts[st.pts.length-1];if(!l||Math.hypot(l[0]-pt.x,l[1]-pt.y)>2){st.pts.push([pt.x,pt.y]);baseLine();}return;}
+ if(['glow','dim','up','down','clear'].includes(STU.brush)||STU.brush==='shape'&&STU.shape==='round'){const all=sprites(s),h=all.find(sp=>{const x=Math.floor(pt.x-sp.x),y=Math.floor(pt.y-sp.y);return x>=0&&y>=0&&x<sp.w&&y<sp.h&&objPix(s,sp,x,y);});
+  if(h){for(const k of spriteKeys(s,cluster(all,h)))if(!st.seen.has(k)){st.seen.add(k);hit.push(k);}if(STU.brush==='shape')st.spr=true;}}
  if(!hit.length)for(let dy=-R;dy<=R;dy+=4)for(let dx=-R;dx<=R;dx+=4){if(dx*dx+dy*dy>R*R+8)continue;const t=tileAt(s,pt.x+dx,pt.y+dy);if(!t||st.seen.has(t.key))continue;st.seen.add(t.key);hit.push(t.key);}
- const all2=new Set();for(const k of hit)for(const q of sibs(k))all2.add(q);for(const k of all2){st.seen.add(k);brushTag(k);}if(hit.length){st.n+=hit.length;fxDirty();}
+ const all2=new Set();for(const k of hit)for(const q of sibs(k))all2.add(q);for(const k of all2){st.seen.add(k);if(STU.brush==='shape')st.cut.push(k);else brushTag(k);}if(hit.length){st.n+=hit.length;fxDirty();}
  const b=bgInfo(s,game.profile.walk.layer|0),x=pt.x-((pt.x+b.h)&7)-(pt.x%1),y=pt.y-((pt.y+b.v)&7)-(pt.y%1);if(!G.on)showBox({x:x-R,y:y-R,w:8+R*2,h:8+R*2});}
-function strokeEnd(cancel){const st=STU.stroke;if(!st)return;STU.stroke=null;G.pickH=null;$('#pickbox').hidden=true;if(cancel){stuBack(STU.undo,STU.redo);STU.redo.pop();stuBtns();return;}if(!st.n){STU.undo.pop();stuBtns();return;}if(st.cut.length)cutOut(st.cut);saveProfile();
+function strokeEnd(cancel){const st=STU.stroke;if(!st)return;STU.stroke=null;G.pickH=null;$('#pickbox').hidden=true;if(cancel){stuBack(STU.undo,STU.redo);STU.redo.pop();stuBtns();return;}if(STU.brush==='base'){baseLine();const w=buildWall(st.pts);if(!w){STU.undo.pop();stuBtns();toast('There’s no wall to build there. Trace the line where a wall’s front meets the floor.',4000);return;}saveProfile();toast(`Built a wall ${w.rows*8} pixels high along that line.`,2500);setTimeout(renderBrush,200);return;}
+ if(!st.n){STU.undo.pop();stuBtns();return;}if(STU.brush==='shape'||STU.brush==='stand'&&st.far<5)st.n=strokeShape(st);if(STU.brush==='stand'&&st.cut.length)cutOut(st.cut);if(!st.n){STU.undo.pop();stuBtns();}saveProfile();
  if(st.sure.size){for(const k of st.sure)STU.sure.add(k);toast('That looks like the floor, so it stayed flat. Stroke it again if it really is a wall.',3800);}
  if(st.skip)toast(`${st.skip} tile${st.skip>1?'s':''} that cover lots of the screen, like grass, stay flat.`,3500);if(STU.brush==='wall'||STU.brush==='top')setTimeout(renderBrush,200);}
 stageEl.addEventListener('pointerdown',e=>{if(!STU.on||STU.play||(STU.tab!=='paint'&&STU.tab!=='lamps')||e.target.closest('button,#studio'))return;e.stopPropagation();e.preventDefault();
  if(PZ.pts.size>1){strokeEnd(true);STU.drag=null;return;}
- if(STU.tab==='lamps'){lampDown(e);return;}stuPush();G.pickH=G.h.slice();STU.stroke={id:e.pointerId,seen:new Set(),sure:new Set(),floor:STU.brush==='wall'||STU.brush==='top'?floorKeys():new Set(),n:0,skip:0,cut:[],cnt:STU.brush==='stand'?keyCounts(0):new Map()};if(STU.brush==='stand')for(const b of[1,2,3]){const s=snap();if(bgInfo(s,b).bpp)for(const[k,v]of keyCounts(b))STU.stroke.cnt.set(k,(STU.stroke.cnt.get(k)||0)+v);}brushDab(e);},{capture:true});
+ if(STU.tab==='lamps'){lampDown(e);return;}stuPush();G.pickH=G.h.slice();STU.stroke={id:e.pointerId,seen:new Set(),sure:new Set(),floor:STU.brush==='wall'||STU.brush==='top'?floorKeys():new Set(),n:0,skip:0,cut:[],pts:[],at:null,far:0,cnt:STU.brush==='stand'?keyCounts(0):new Map()};if(STU.brush==='stand')for(const b of[1,2,3]){const s=snap();if(bgInfo(s,b).bpp)for(const[k,v]of keyCounts(b))STU.stroke.cnt.set(k,(STU.stroke.cnt.get(k)||0)+v);}brushDab(e);},{capture:true});
 stageEl.addEventListener('pointermove',e=>{if(!STU.on)return;if(STU.stroke&&STU.stroke.id===e.pointerId){e.stopPropagation();for(const q of e.getCoalescedEvents?.()||[])brushDab(q);brushDab(e);}else if(STU.drag&&STU.drag.id===e.pointerId){e.stopPropagation();lampMove(e);}},{capture:true});
 for(const t of['pointerup','pointercancel'])stageEl.addEventListener(t,e=>{if(!STU.on)return;if(STU.stroke&&STU.stroke.id===e.pointerId){e.stopPropagation();strokeEnd(t==='pointercancel');}else if(STU.drag&&STU.drag.id===e.pointerId){e.stopPropagation();STU.drag=null;lampAnchor(srt().lights[STU.lamp],true);saveProfile();renderLamps();}},{capture:true});
 
 // Trees, signs and jars usually have a piece of floor baked into their tile. Compare each one with the plain floor tiles on screen, and
-// whatever matches, working inward from the edges, stays behind as floor when the object stands up. Returns tile -> 64 pixels, 1 = object.
-function cutMasks(keys){if(!G.on&&!rtOn()&&game)compose3D();const s=snap(),d=sdep(),want=new Set(keys),out=new Map();if(!snesOn()||(s.R[5]&7)===7)return out;
- for(let bg=0;bg<4;bg++){const b=bgInfo(s,bg);if(!b.bpp||!(s.R[0x2C]>>bg&1))continue;const x0=(8-(b.h&7))&7,y0=(8-(b.v&7))&7,W=(256-x0)>>3,H=(G.H-y0)>>3,op=G.bg[bg],cg=G.cg[bg],cell=new Array(W*H),plain=new Map(),first=new Map();
+// whatever matches, working inward from the edges, is only floor. One entry per console layer, with the cells and those floor pixels.
+function scanTiles(keys){if(!G.on&&!rtOn()&&game)compose3D();const s=snap(),d=sdep(),want=new Set(keys),out=[];if(!snesOn()||(s.R[5]&7)===7)return out;
+ for(let bg=0;bg<4;bg++){const b=bgInfo(s,bg);if(!b.bpp||!(s.R[0x2C]>>bg&1))continue;const x0=(8-(b.h&7))&7,y0=(8-(b.v&7))&7,W=(256-x0)>>3,H=(G.H-y0)>>3,op=G.bg[bg],cg=G.cg[bg],cell=new Array(W*H),plain=new Map(),first=new Map(),num=new Map(),F=floorSet(frontGrid(s,bg),s,null);
   const blk=(x,y)=>{const o=new Int32Array(64);for(let j=0;j<8;j++)for(let i=0;i<8;i++){const q=(y0+y*8+j)*256+x0+x*8+i;o[j*8+i]=op[q]?G.cgl[cg[q]]|0x1000000:0;}return o;};let any=false;
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=bgEntry(s,b,x0+x*8,y0+y*8),k=keyAt(s,t.wa,b.bpp);cell[y*W+x]=k;if(want.has(k)){any=true;if(!first.has(k))first.set(k,[x,y]);}else if(!d.wall[k]&&!d.top[k]&&!d.stand[k]&&!d.water[k]&&!plain.has(k)&&plain.size<400)plain.set(k,blk(x,y));}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=bgEntry(s,b,x0+x*8,y0+y*8),k=keyAt(s,t.wa,b.bpp);cell[y*W+x]=k;num.set(k,(num.get(k)||0)+1);if(want.has(k)){any=true;if(!first.has(k))first.set(k,[x,y]);}else if(!d.wall[k]&&!d.top[k]&&!d.stand[k]&&!d.water[k]&&!d.solid[k]&&!plain.has(k)&&plain.size<400)plain.set(k,blk(x,y));}
   if(!any)continue;const same=new Map();
-  for(const[k,[x,y]]of first){const a=blk(x,y);let bn=0,be=null;for(const p of plain.values()){let n=0;for(let i=0;i<64;i++)if(a[i]===p[i])n++;if(n>bn){bn=n;be=p;}}const e=new Uint8Array(64);for(let i=0;i<64;i++)e[i]=!a[i]||bn>=9&&a[i]===be[i]?1:0;same.set(k,{e,x,y});}
+  // Compare with the ground your character walks on and with tiles that cover a good part of the screen, never with the pot next door.
+  const got=new Uint8Array(64),sk=[];
+  for(const[k,[x,y]]of first){const a=blk(x,y),out=[[-1,0],[1,0],[0,-1],[0,1]].map(([u,v])=>{const X=x+u,Y=y+v;return X<0||Y<0||X>=W||Y>=H||!want.has(cell[Y*W+X]);}),edge=out.some(v=>v);let bn=0,be=null;
+   // how much of this floor tile shows around the object, counting only what connects to its outside
+   const fit=p=>{let n=0;if(!edge){for(let i=0;i<64;i++)if(a[i]&&a[i]===p[i])n++;return n>8?n:0;}got.fill(0);sk.length=0;const go=i=>{if(!got[i]&&(!a[i]||a[i]===p[i])){got[i]=1;if(a[i])n++;sk.push(i);}};
+    for(let i=0;i<8;i++){if(out[0])go(i*8);if(out[1])go(i*8+7);if(out[2])go(i);if(out[3])go(56+i);}while(sk.length){const i=sk.pop(),q=i&7;if(q)go(i-1);if(q<7)go(i+1);if(i>7)go(i-8);if(i<56)go(i+8);}return n;};
+   for(const[pk,p]of plain){const w=F.has(pk);if(!w&&num.get(pk)<5)continue;const n=fit(p),v=w?n*1.25:n;if(v>bn&&n>=(w?2:5)){bn=v;be=p;}}
+   const e=new Uint8Array(64);for(let i=0;i<64;i++)e[i]=!a[i]||be&&a[i]===be[i]?1:0;same.set(k,e);}
   // flood inward from the outside of each object, only through pixels that match the floor
-  const PW=W*8,PH=H*8,seen=new Uint8Array(PW*PH),st=[],eq=(X,Y)=>{const k=cell[(Y>>3)*W+(X>>3)],q=same.get(k);return q?q.e[(Y&7)*8+(X&7)]:0;},isT=(X,Y)=>X>=0&&Y>=0&&X<PW&&Y<PH&&want.has(cell[(Y>>3)*W+(X>>3)]);
+  const PW=W*8,PH=H*8,seen=new Uint8Array(PW*PH),st=[],eq=(X,Y)=>{const e=same.get(cell[(Y>>3)*W+(X>>3)]);return e?e[(Y&7)*8+(X&7)]:0;},isT=(X,Y)=>X>=0&&Y>=0&&X<PW&&Y<PH&&want.has(cell[(Y>>3)*W+(X>>3)]);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!want.has(cell[y*W+x]))continue;for(let i=0;i<8;i++)for(const[X,Y,U,V]of[[x*8+i,y*8,x*8+i,y*8-1],[x*8+i,y*8+7,x*8+i,y*8+8],[x*8,y*8+i,x*8-1,y*8+i],[x*8+7,y*8+i,x*8+8,y*8+i]])if(!isT(U,V)&&eq(X,Y)&&!seen[Y*PW+X]){seen[Y*PW+X]=1;st.push(X,Y);}}
   while(st.length){const Y=st.pop(),X=st.pop();for(const[U,V]of[[X+1,Y],[X-1,Y],[X,Y+1],[X,Y-1]])if(isT(U,V)&&!seen[V*PW+U]&&eq(U,V)){seen[V*PW+U]=1;st.push(U,V);}}
-  // votes from every copy on screen, turned back to the tile's own direction
-  const vote=new Map();for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=cell[y*W+x];if(!want.has(k))continue;let v=vote.get(k);if(!v)vote.set(k,v={n:0,a:new Uint16Array(64)});v.n++;for(let j=0;j<8;j++)for(let i=0;i<8;i++)if(seen[(y*8+j)*PW+x*8+i]){const t=bgEntry(s,b,x0+x*8+i,y0+y*8+j);v.a[t.py*8+t.px]++;}}
-  for(const[k,v]of vote){const m=new Uint8Array(64);let n=0;for(let i=0;i<64;i++){m[i]=v.a[i]*2<v.n?1:0;n+=m[i];}if(n<64)out.set(k,m);}}
+  // Real floor ends where the object begins, with a change of color. If the object's own color simply carries on past the edge of a matched
+  // patch, the match was a coincidence (a plain gray crate on a gray floor), so that patch belongs to the object after all.
+  const col=i=>G.cgl[cg[(y0+(i/PW|0))*256+x0+i%PW]],lab=new Uint8Array(PW*PH);for(let i0=0;i0<PW*PH;i0++){if(!seen[i0]||lab[i0])continue;const patch=[],q=[i0];lab[i0]=1;let same2=0,edge=0;const inks=new Set();
+   while(q.length){const i=q.pop(),X=i%PW,Y=i/PW|0;patch.push(i);inks.add(col(i));for(const[U,V]of[[X+1,Y],[X-1,Y],[X,Y+1],[X,Y-1]]){if(!isT(U,V))continue;const j=V*PW+U;if(seen[j]){if(!lab[j]){lab[j]=1;q.push(j);}}else{edge++;if(op[(y0+Y)*256+x0+X]&&col(i)===col(j))same2++;}}}
+   if(edge&&same2>edge*.3&&!(inks.size>2&&patch.length>7))for(const i of patch)seen[i]=0;}   // three colors in the right places are no coincidence
+  const q={s,b,bg,x0,y0,W,H,PW,PH,cell,want,seen,isT,on:(X,Y)=>isT(X,Y)&&!seen[Y*PW+X]},ink=i=>op[(y0+(i/PW|0))*256+x0+i%PW]?col(i):-1;
+  // A dark outline is often the very color of the cracks in the floor, which leaves small bites. Close gaps within a row, and compare with
+  // the mirror image, since most objects are the same on both sides.
+  pieces(q,(pts,l,t,r,b2)=>{let n=0;for(const i of pts)if(q.on(l+r-i%PW,i/PW|0))n++;const mir=n>=pts.length*.93;for(let Y=t;Y<=b2;Y++){const o=Y*PW;let last=-1;
+    if(mir)for(let X=l;X<=r;X++){const m=l+r-X;if(isT(X,Y)&&seen[o+X]&&q.on(m,Y)&&ink(o+X)>=0&&ink(o+X)===ink(o+m))seen[o+X]=0;}
+    for(let X=l;X<=r;X++){if(!q.on(X,Y))continue;if(last>=0&&X-last>1){const c=ink(o+X);let ok=c>=0&&ink(o+last)===c;for(let u=last+1;u<X&&ok;u++)ok=isT(u,Y)&&ink(o+u)===c;if(ok)seen.fill(0,o+last+1,o+X);}last=X;}}});
+  out.push(q);}
  return out;}
+// Ask something of every pixel of every copy on screen, and average the answers per tile, turned back to the tile's own direction.
+function perTile(q,f){const vote=new Map(),{s,b,x0,y0,W,H,cell,want}=q;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=cell[y*W+x];if(!want.has(k))continue;let v=vote.get(k);if(!v)vote.set(k,v={n:0,a:new Float32Array(64)});v.n++;
+   const t=bgEntry(s,b,x0+x*8,y0+y*8),fx=t.px?1:0,fy=t.py?1:0;for(let j=0;j<8;j++)for(let i=0;i<8;i++)v.a[(fy?7-j:j)*8+(fx?7-i:i)]+=f(x*8+i,y*8+j);}
+ for(const v of vote.values())for(let i=0;i<64;i++)v.a[i]/=v.n;return vote;}
+function cutMasks(keys){const out=new Map();for(const q of scanTiles(keys))for(const[k,v]of perTile(q,(X,Y)=>q.seen[Y*q.PW+X]?0:1)){const m=new Uint8Array(64);let n=0;for(let i=0;i<64;i++){m[i]=v.a[i]>.5?1:0;n+=m[i];}if(n<64)out.set(k,m);}return out;}
+// Split what's tagged into separate objects, pixel by pixel.
+function pieces(q,f){const{PW,PH,on}=q,done=new Uint8Array(PW*PH);for(let i0=0;i0<PW*PH;i0++){if(done[i0]||!on(i0%PW,i0/PW|0))continue;const pts=[],st=[i0];done[i0]=1;let x0=PW,y0=PH,x1=0,y1=0;
+   while(st.length){const i=st.pop(),X=i%PW,Y=i/PW|0;pts.push(i);if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++){const U=X+u,V=Y+v,j=V*PW+U;if(U<0||V<0||U>=PW||V>=PH||done[j]||!on(U,V))continue;done[j]=1;st.push(j);}}
+   if(pts.length>=10)f(pts,x0,y0,x1,y1);}}
+// Shapes: heights worked out from the object's own outline and shading, saved with its tiles.
+function shapeTiles(keys,kind,size){const out=new Map();for(const q of scanTiles(keys)){const{PW,PH,x0:ox,y0:oy,bg}=q,hv=new Uint8Array(PW*PH),wv=new Uint8Array(PW*PH),lum=i=>{const c=G.cgl[G.cg[bg][(oy+(i/PW|0))*256+ox+i%PW]];return((c&255)*.3+(c>>8&255)*.59+(c>>16&255)*.11)/255;};
+   pieces(q,(pts,x0,y0,x1,y1)=>{const w=x1-x0+1,h=y1-y0+1;
+    if(kind==='box'){ // the fold between top and front is where the shading changes most
+      const L=new Float32Array(h),N=new Float32Array(h);for(const i of pts){const r=(i/PW|0)-y0;L[r]+=lum(i);N[r]++;}for(let r=0;r<h;r++)L[r]/=N[r]||1;let fold=Math.round(h*.6),best=.05;for(let r=Math.max(1,Math.ceil(h*.3));r<=h-2;r++){const e=Math.abs(L[r]-L[r-1]);if(e>best){best=e;fold=r;}}
+      if(size)fold=Math.max(0,h-size);for(const i of pts){const r=(i/PW|0)-y0;wv[i]=r>=fold?1:2;hv[i]=r>=fold?h-r:h-fold;}}
+    else if(kind==='dome'){const d=new Map();for(const i of pts)d.set(i,99);const g=(X,Y)=>X<0||Y<0||X>=PW||Y>=PH?0:d.get(Y*PW+X)??0;const s1=[...pts].sort((a,b)=>a-b);for(const i of s1){const X=i%PW,Y=i/PW|0;d.set(i,Math.min(d.get(i),g(X-1,Y)+1,g(X,Y-1)+1,g(X-1,Y-1)+1.4,g(X+1,Y-1)+1.4));}
+      let m=1;for(const i of s1.reverse()){const X=i%PW,Y=i/PW|0;const v=Math.min(d.get(i),g(X+1,Y)+1,g(X,Y+1)+1,g(X+1,Y+1)+1.4,g(X-1,Y+1)+1.4);d.set(i,v);if(v>m)m=v;}const top=size||Math.max(4,Math.min(16,Math.min(w,h)*.45));for(const i of pts){const t=Math.min(1,d.get(i)/m);hv[i]=Math.round(top*Math.sqrt(1-(1-t)*(1-t)));}}
+    else if(kind==='stairs'){const n=Math.max(1,Math.round(h/4)),rise=(size||Math.min(24,n*2))/n;for(const i of pts)hv[i]=Math.round((Math.floor((y1-(i/PW|0))/4)+1)*rise);}
+    else if(kind==='roof'){const rise=size||Math.min(14,Math.round(h*.45));for(const i of pts){hv[i]=Math.round((y1-(i/PW|0)+1)/h*rise);wv[i]=3;}}});
+   const H=perTile(q,(X,Y)=>hv[Y*PW+X]),A=perTile(q,(X,Y)=>wv[Y*PW+X]===1?1:0),B=perTile(q,(X,Y)=>wv[Y*PW+X]===2?1:0),C=perTile(q,(X,Y)=>wv[Y*PW+X]===3?1:0);
+   for(const[k,v]of H){const o={},a=A.get(k).a,b=B.get(k).a,c=C.get(k).a,wm=new Uint8Array(64);for(let i=0;i<64;i++)wm[i]=a[i]>.5?1:b[i]>.5?2:c[i]>.5?3:0;if(v.a.some(x=>x>=.5))o.h=mapStr([...v.a].map(x=>Math.min(35,Math.round(x))));if(wm.some(x=>x))o.w=mapStr(wm);if(o.h||o.w)out.set(k,o);}}
+ return out;}
+function applyShape(keys,kind,size){const d=sdep();keys=[...new Set(keys)];if(!keys.length)return 0;for(const k of keys){unTag(k);delete d.tiles[k];}
+ if(kind==='round'){for(const k of keys){d.stand[k]=1;d.solid[k]=1;}cutOut(keys);return keys.length;}
+ const id=['round','box','dome','stairs','roof'].indexOf(kind)+1;let n=0;for(const[k,m]of shapeTiles(keys,kind,size)){d.maps[k]={...d.maps[k],...m};d.solid[k]=id;if(kind==='roof')d.top[k]=1;n++;}return n;}
+// One tap should catch the whole object: spread out from the tile under the finger through other uncommon tiles, then keep the piece it's part of.
+function objectAt(px,py){const s=snap(),d=sdep(),t0=tileAt(s,px,py);if(!t0)return null;const cnt=keyCounts(t0.bg),c0=cnt.get(t0.key)||1;if(c0>24)return{common:true};
+ const b=bgInfo(s,t0.bg),ax=(8-(b.h&7))&7,ay=(8-(b.v&7))&7,cx=Math.floor((px-ax)/8),cy=Math.floor((py-ay)/8),lim=Math.max(6,c0*2),seen=new Set([cx+','+cy]),st=[[cx,cy]],keys=new Set([t0.key]),av=(x,y)=>{let r=0,g=0,l=0,n=0;const op=G.bg[t0.bg],cg=G.cg[t0.bg];for(let j=0;j<8;j++)for(let i=0;i<8;i++){const q=(ay+y*8+j)*256+ax+x*8+i;if(!op[q])continue;const c=G.cgl[cg[q]];r+=c&255;g+=c>>8&255;l+=c>>16&255;n++;}n=n||1;return[r/n,g/n,l/n];};
+ while(st.length){const[x,y]=st.pop(),c1=av(x,y);for(const[u,v]of[[x+1,y],[x-1,y],[x,y+1],[x,y-1],[x+1,y+1],[x-1,y-1],[x+1,y-1],[x-1,y+1]]){const id=u+','+v,X=ax+u*8,Y=ay+v*8;if(seen.has(id)||Math.abs(u-cx)>6||Math.abs(v-cy)>8||X<0||Y<0||X>248||Y>G.H-8)continue;seen.add(id);const t=bgEntry(s,b,X,Y);if(blankTile(s.V,t.wa,b.bpp))continue;const k=keyAt(s,t.wa,b.bpp);const n=cnt.get(k)||0;if(n>lim||d.wall[k]||d.top[k])continue;if(!(n===c0&&c0<=8)&&!(n<=3&&c0<=3)){const c=av(u,v);if(Math.hypot(c[0]-c1[0],c[1]-c1[1],c[2]-c1[2])>60){seen.delete(id);continue;}}keys.add(k);st.push([u,v]);}}
+ const q=scanTiles([...keys]).find(q=>q.bg===t0.bg);if(!q)return{keys:[t0.key]};let got=null,near=1e9;
+ pieces(q,(pts,x0,y0,x1,y1)=>{let m=1e9;for(const i of pts){const e=Math.hypot(q.x0+i%q.PW-px,q.y0+(i/q.PW|0)-py);if(e<m)m=e;}if(m<near&&m<9){near=m;const n=new Map();for(const i of pts){const k=q.cell[((i/q.PW|0)>>3)*q.W+((i%q.PW)>>3)];n.set(k,(n.get(k)||0)+1);}got=[...n].filter(([k,v])=>v>=3).map(([k])=>k);}});
+ return{keys:got&&got.length?got:[t0.key]};}
+// The end of a tap or stroke with the shape or stands-up brush.
+function strokeShape(st){const d=sdep(),stand=STU.brush==='stand';let keys=st.cut;if(st.spr){for(const k of keys)d.solid[k]=1;return keys.length;}if(st.far<5&&st.at){const o=objectAt(st.at.x,st.at.y);if(!o)return 0;if(o.common){if(!stand||!st.cut.length)toast('That tile covers lots of the screen, like floor or grass, so it stays flat.',3500);return stand?st.n:0;}keys=o.keys.flatMap(k=>[...sibs(k)]);}
+ if(stand){for(const k of keys)if(!d.stand[k]){unTag(k);d.stand[k]=1;st.cut.push(k);}return keys.length;}
+ return applyShape(keys,STU.shape,STU.shapeH);}
+
+/* ---------- walls from their base ---------- */
+// The front-most scenery, tile by tile.
+function frontGrid(s,bg){const b=bgInfo(s,bg),x0=-(b.h&7),y0=-(b.v&7),W=33,H=Math.ceil(G.H/8)+1,K=new Array(W*H).fill(null),cnt=new Map();for(let y=0;y<H;y++)for(let x=0;x<W;x++){const X=x0+x*8+4,Y=y0+y*8+4;if(X<0||Y<0||X>255||Y>=G.H)continue;const t=tileAt(s,X,Y);if(!t||blankTile(s.V,t.wa,t.bpp))continue;K[y*W+x]=t.key;cnt.set(t.key,(cnt.get(t.key)||0)+1);}
+ // how many rows a tile fills in a single column: side walls and floors run down the screen, wall fronts don't
+ const run=new Map();for(let x=0;x<W;x++){const c=new Map();for(let y=0;y<H;y++){const k=K[y*W+x];if(k)c.set(k,(c.get(k)||0)+1);}for(const[k,n]of c)if(n>(run.get(k)||0))run.set(k,n);}
+ return{W,H,x0,y0,K,cnt,run,at:(x,y)=>x<0||y<0||x>=W||y>=H?null:K[y*W+x]};}
+// The floor: tiles your character has walked on, and any common tile that's mixed in with them.
+const WALKED=new Set();
+function learnFloor(){const h=heroAt();if(!h||!snesOn())return;const s=snap();for(const dx of[-3,3]){const t=tileAt(s,h.x+dx,h.y-1);if(t&&!blankTile(s.V,t.wa,t.bpp)){if(WALKED.size>600)WALKED.clear();WALKED.add(t.key);}}}
+function floorSet(g,s,cols){const d=sdep(),F=floorKeys(),{W,H,K,cnt}=g;for(const k of[...F])if((cnt.get(k)||0)<4)F.delete(k);for(const k of cnt.keys())if(WALKED.has(k))F.add(k);
+ if(cols)for(const q of cols)for(const r of[q.r+2,q.r+3]){const k=g.at(q.c,r);if(k&&cnt.get(k)>=6)F.add(k);}for(const k of[...F])if(d.wall[k]||d.top[k])F.delete(k);
+ for(let it=0;it<5;it++){const a=new Map();for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=K[y*W+x];if(!k||F.has(k)||d.wall[k]||d.top[k]||d.water[k]||cnt.get(k)<4)continue;let f=0;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])if(F.has(g.at(x+u,y+v)))f++;const q=a.get(k)||{f3:0,f:0,n:0,r:new Set(),c:new Set()};if(f>=3)q.f3++;q.f+=f;q.n++;q.r.add(y);q.c.add(x);a.set(k,q);}
+  // surrounded by floor, or a second floor pattern woven through the first one in every direction
+  let ch=false;for(const[k,q]of a)if(q.f3>=q.n*.5||q.n>=8&&q.r.size>=3&&q.c.size>=3&&q.f>=q.n*1.4){F.add(k);ch=true;}if(!ch)break;}return F;}
+function buildWall(pts,g0){if(!pts.length)return null;const s=snap(),d=sdep(),mid=pts[pts.length>>1],t=tileAt(s,mid[0],mid[1])||tileAt(s,mid[0],mid[1]-6)||tileAt(s,mid[0],mid[1]+6);if(!t)return null;const g=g0||frontGrid(s,t.bg),{at,run}=g,col=new Map();
+ for(let i=0;i<pts.length;i++){const a=pts[i],p=pts[i+1]||a,n=Math.max(1,Math.ceil(Math.abs(p[0]-a[0])/3));for(let k=0;k<=n;k++){const x=a[0]+(p[0]-a[0])*k/n,y=a[1]+(p[1]-a[1])*k/n,c=Math.floor((x-g.x0)/8);if(c<0||c>=g.W)continue;const q=col.get(c)||[0,0];q[0]+=y;q[1]++;col.set(c,q);}}
+ const cols=[...col].map(([c,q])=>({c,r:Math.floor((q[0]/q[1]-g.y0)/8),b:null})).sort((a,b)=>a.c-b.c);if(!cols.length)return null;const F=g.F||floorSet(g,s,cols);
+ // a finger is wider than a tile, so slide the line to the nearest edge between wall and floor
+ for(const q of cols)for(const o of[0,1,-1,2,-2]){const r=q.r+o,k=at(q.c,r);if(k&&!F.has(k)&&(r+1>=g.H||F.has(at(q.c,r+1)))){q.b=r;break;}}
+ const tally=new Map();for(const q of cols)if(q.b!=null)tally.set(q.b,(tally.get(q.b)||0)+1);const main=[...tally].sort((a,b)=>b[1]-a[1])[0];if(!main)return null;
+ // the wall may step up or down along the way, but a narrow bump is just something standing in front of it
+ for(let i=0;i<cols.length;){let j=i;while(j<cols.length&&cols[j].b===cols[i].b)j++;const b=cols[i].b;if(b==null||b!==main[0]&&(j-i<4||main[1]>=cols.length*.5&&Math.abs(b-main[0])<=1))for(let k=i;k<j;k++)cols[k].n=Math.abs(cols[k].r-main[0])>3?cols[k].r:main[0];i=j;}for(const q of cols)if(q.n!=null)q.b=q.n;
+ // the front goes up until floor, nothing, or tiles that also run down the sides of the room, which are the wall's top
+ const isTop=k=>!!d.top[k]||run.get(k)>=3&&!d.wall[k],set=srt().wallH;let n=0;for(let k=0;k<7;k++){let no=0;for(const q of cols){const key=at(q.c,q.b-k);if(!key||F.has(key)||k>=2&&isTop(key))no++;}if(no>cols.length*.5)break;n=k+1;}
+ if(!n)return null;if(n===7)n=3;if(set)n=Math.max(1,Math.round(set/8));
+ const across=new Map();for(const q of cols)for(let k=0;k<n+3;k++){const key=at(q.c,q.b-k);if(key)across.set(key,(across.get(key)||new Set()).add(q.c));}
+ const tag=(key,w)=>{for(const k of sibs(key)){unTag(k);delete d.tiles[k];d[w][k]=1;}};let made=0;
+ for(const q of cols){let ok=0;for(let k=0;k<n;k++){const key=at(q.c,q.b-k);if(!key||F.has(key)||across.get(key).size<2&&(g.cnt.get(key)||0)<2&&cols.length>3||run.get(key)>=5)continue;if(!d.wall[key])made++;tag(key,'wall');ok++;}
+  if(ok<n/2)continue;   // the line ran on past the end of the wall
+  for(let k=n;k<n+3;k++){const key=at(q.c,q.b-k);if(!key||F.has(key)||d.wall[key]||across.get(key).size<2&&cols.length>3)break;if(!d.top[key])made++;tag(key,'top');}}
+ return{rows:n,cols:cols.length,made};}
+// Every wall in view: long level edges with floor right below them and more wall above.
+function findWalls(){const s=snap(),d=sdep(),g=frontGrid(s,game.profile.walk.layer|0),F=g.F=floorSet(g,s,null);if(!F.size)return 0;let n=0;
+ for(let r=1;r<g.H-1;r++){let run=[],gap=0;const flush=()=>{if(run.length>=5){const w=buildWall([[g.x0+run[0]*8+4,g.y0+r*8+4],[g.x0+run[run.length-1]*8+4,g.y0+r*8+4]],g);if(w&&w.rows>=2)n+=w.made?1:0;}run=[];gap=0;};
+  for(let c=0;c<g.W;c++){const a=g.at(c,r),u=g.at(c,r-1);const ok=a&&u&&!F.has(a)&&!F.has(u)&&F.has(g.at(c,r+1))&&!d.water[a]&&!d.stand[a]&&!d.tiles[a]&&!d.solid[a]&&(g.run.get(a)||0)<3;if(ok){run.push(c);gap=0;}else if(run.length&&gap<2)gap++;else flush();}flush();}
+ return n;}
 // Save the cut-outs. A tile that turns out to be nothing but floor was brushed by accident, so it goes back to being floor.
 function cutOut(keys){const d=sdep(),todo=keys.filter(k=>!d.maps[k]?.c);if(!todo.length)return;for(const[k,m]of cutMasks(todo)){if(m.every(v=>!v)){delete d.stand[k];continue;}d.maps[k]={...d.maps[k],c:mapStr(m)};}}
 
@@ -3355,11 +3564,11 @@ function lampScan(){const L=srt().lights;if(!L.length)return;const g=sceneGrid()
   if(sx<-120||sy<-120||sx>G.W+120||sy>G.H+120)STU.live.delete(q);else if(seen){const m=(STU.miss.get(q)||0)+1;STU.miss.set(q,m);if(m>3)STU.live.delete(q);}}}
 function lampPos(q){const v=STU.live.get(q);if(!v)return null;const w=RT.wrap||1024,f=d=>((d%w)+w*1.5)%w-w/2;return{x:f(v.x-RT.cam.h-G.W/2)+G.W/2,y:f(v.y-RT.cam.v-G.H/2)+G.H/2};}
 // Your own character, for the lantern: the one you've locked on to, or whoever is nearest the middle of the screen.
-function heroAt(){if(WK.player)return{x:WK.player.x,y:WK.player.y+8};let b=null,bd=1e9;for(const c of G.cards){if(c.w<8||c.w>48||c.h<12||c.h>64||c.em>c.w*c.h*.12)continue;const d=Math.hypot(c.fx-G.W/2,(c.fy-c.h/2-G.H/2)*1.1);if(d<bd){bd=d;b=c;}}return b&&bd<90?{x:b.fx,y:b.fy}:null;}
-function studioLights(){const r=srt(),o=[],t=RT.t;if(RT.reset)STU.live.clear();STU.scan++;if(r.lights.length&&(RT.reset||STU.scan%6===0))lampScan();if(r.places.length?RT.reset||STU.scan%12===5:PLC.cur)placeScan();
+function heroAt(){if(WK.player)return{x:WK.player.x,y:WK.player.y+8};let b=null,bd=1e9;for(const c of G.cards){if(c.w<8||c.w>48||c.h<12||c.h>64||c.em>c.w*c.h*.12)continue;const f=c.ft||c.fy,d=Math.hypot(c.fx-G.W/2,(f-c.h/2-G.H/2)*1.1);if(d<bd){bd=d;b=c;}}return b&&bd<90?{x:b.fx,y:b.ft||b.fy}:null;}
+function studioLights(){const r=srt(),o=[],t=RT.t;if(RT.reset)STU.live.clear();STU.scan++;if(STU.scan%15===7&&!paused)learnFloor();if(r.lights.length&&(RT.reset||STU.scan%6===0))lampScan();if(r.places.length?RT.reset||STU.scan%12===5:PLC.cur)placeScan();
  if(r.lantern){const p=heroAt();if(p){if(!STU.lan||Math.hypot(STU.lan.x-p.x,STU.lan.y-p.y)>40)STU.lan={...p};STU.lan.x+=(p.x-STU.lan.x)*.5;STU.lan.y+=(p.y-STU.lan.y)*.5;const f=1+.06*Math.sin(t*11)*Math.sin(t*4.7);o.push({x:STU.lan.x+5,y:STU.lan.y+3,z:15,rad:17,range:118,c:[3.1*f,2.05*f,1.0*f]});}}
  for(const q of r.lights){const p=lampPos(q);if(!p||p.x<-110||p.y<-110||p.x>G.W+110||p.y>G.H+110)continue;const c=hex2rgb(q.c)||[255,190,110],f=q.f==='flame'?1+.10*Math.sin(t*9.3+p.x)*Math.sin(t*5.1+p.y)+.05*Math.sin(t*21+p.x):q.f==='pulse'?.72+.28*Math.sin(t*2.2+p.x):1,k=q.p/100*3*f;
-  const gx=Math.max(0,Math.min(G.W-1,p.x|0)),gy=Math.max(0,Math.min(G.H-1,p.y|0));o.push({x:p.x,y:p.y,z:G.rgba[(gy*256+gx)*4+3]/4*RT.hs+q.z,rad:7+q.s*.13,range:q.s*1.7+20,c:c.map(v=>Math.pow(v/255,1.6)*k)});}
+  const gx=Math.max(0,Math.min(G.W-1,p.x|0)),gy=Math.max(0,Math.min(G.H-1,p.y|0));const ga=G.ex[(gy*256+gx)*4+3],wl=ga>=128;o.push({x:p.x,y:p.y+(ga>=64?ga&63:0)+(wl?3+q.z*.2:0),z:G.rgba[(gy*256+gx)*4+3]/4*RT.hs+(wl?0:q.z),rad:7+q.s*.13,range:q.s*1.7+20,c:c.map(v=>Math.pow(v/255,1.6)*k)});}
  return o;}
 const LCOL=['#ffb060','#fff2d0','#9fc8ff','#7dff9a','#c98bff','#ff6a5a'];
 function lampDown(e){const pt=toSnes(e),L=srt().lights;let near=-1,bd=16;L.forEach((q,i)=>{const p=lampPos(q);if(!p)return;const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<bd){bd=d;near=i;}});
@@ -3391,14 +3600,18 @@ function renderLayers(){const s=snap(),d=sdep(),box=$('#stuLay');box.innerHTML='
 // Everything on screen as a list of different tiles, with where each one is.
 function sceneTiles(){const s=snap(),m=new Map(),ovm=overlayMask(s),grid=[],b0=bgInfo(s,game.profile.walk.layer|0),x0=-(b0.h&7),y0=-(b0.v&7);
  for(let y=y0;y<G.H;y+=8){const row=[];for(let x=x0;x<256;x+=8){const cx=Math.max(0,x)+Math.min(4,7),cy=Math.max(0,y)+Math.min(4,7);let t=null;for(const[ax,ay]of[[cx,cy],[cx-3,cy-3],[cx+3,cy-3],[cx-3,cy+3],[cx+2,cy+2]]){t=tileAt(s,Math.min(255,ax),Math.min(G.H-1,ay));if(t)break;}
-   if(!t||ovm>>t.bg&1){row.push(null);continue;}let q=m.get(t.key);if(!q){const b=bgInfo(s,t.bg),e=bgEntry(s,b,Math.min(255,cx),Math.min(G.H-1,cy)),d=TC[t.bpp].d,o=tcGet(s.V,t.wa,t.bpp),cg=cgBase('bg',b,e.pal),px=[];let r=0,g=0,bl=0,n=0,fire=0;
-     for(let i=0;i<64;i++){const c=d[o+i];if(!c){px.push(null);continue;}const v=G.cgl[(cg+c)&255],R=v&255,Gc=v>>8&255,B=v>>16&255;px.push([R,Gc,B]);r+=R;g+=Gc;bl+=B;n++;if(R>205&&Gc>R*.28&&Gc<=R&&Gc>B*1.1&&B<R*.5)fire++;}
-     q={key:t.key,bg:t.bg,n:0,px,avg:n?[r/n,g/n,bl/n]:[0,0,0],full:n/64,fire:fire/64,hot:TC.hot[(t.wa*2)>>4]>2};m.set(t.key,q);}q.n++;row.push(t.key);}grid.push(row);}
+   if(!t||ovm>>t.bg&1){row.push(null);continue;}let q=m.get(t.key);if(!q){const b=bgInfo(s,t.bg),e=bgEntry(s,b,Math.min(255,cx),Math.min(G.H-1,cy)),d=TC[t.bpp].d,o=tcGet(s.V,t.wa,t.bpp),cg=cgBase('bg',b,e.pal),px=[];let r=0,g=0,bl=0,n=0,fire=0,og=0,ye=0;
+     for(let i=0;i<64;i++){const c=d[o+i];if(!c){px.push(null);continue;}const v=G.cgl[(cg+c)&255],R=v&255,Gc=v>>8&255,B=v>>16&255;px.push([R,Gc,B]);r+=R;g+=Gc;bl+=B;n++;if(R>205&&Gc>R*.28&&Gc<=R&&Gc>B*1.1&&B<R*.5){fire++;if(Gc<R*.64)og++;else if(Gc>R*.68)ye++;}}
+     q={key:t.key,bg:t.bg,n:0,px,avg:n?[r/n,g/n,bl/n]:[0,0,0],full:n/64,fire:fire/64,og,ye,hot:TC.hot[(t.wa*2)>>4]>2};m.set(t.key,q);}q.n++;row.push(t.key);}grid.push(row);}
  return{tiles:[...m.values()],grid};}
-$('#stuAuto').onclick=()=>{const{tiles}=sceneTiles(),d=sdep();stuPush();let w=0,f=0;for(const t of tiles){const[r,g,b]=t.avg,mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(d.wall[t.key]||d.top[t.key])continue;
-   if(b===mx&&b>50&&b>r*1.4&&b>g*1.08&&(mx-mn)/mx>.35&&t.full>.6&&(t.hot||t.n>=20)&&!d.water[t.key]){for(const k of sibs(t.key))d.water[k]=1;w++;}
-   if(t.fire>.1&&t.fire<.95&&t.n<=30&&d.glow[t.key]==null){for(const k of sibs(t.key))d.glow[k]=1;f++;}}
- if(!w&&!f)STU.undo.pop();saveProfile();stuBtns();toast(w||f?`Marked ${[f?`${f} glowing tile${f>1?'s':''}`:'',w?`${w} water tile${w>1?'s':''}`:''].filter(Boolean).join(' and ')}. Paint the walls next, or undo if it guessed wrong.`:'Nothing here looks like fire or water. Use Paint, or ask an AI below.',5000);};
+$('#stuAuto').onclick=()=>{const d=sdep();stuPush();if(!G.on&&!rtOn())compose3D();const wl=findWalls();fxDirty();const s=snap(),{tiles}=sceneTiles(),g=frontGrid(s,game.profile.walk.layer|0),F=floorSet(g,s,null),by=new Map(tiles.map(t=>[t.key,t]));let w=0,f=0;
+ // water is blue and fills an area; blue stone that you walk on or that only edges a room doesn't count, unless it moves like water
+ const blue=t=>{const[r,g,b]=t.avg,mx=Math.max(r,g,b),mn=Math.min(r,g,b);return b===mx&&b>50&&b>r*1.4&&(mx-mn)/mx>.35&&t.full>.6;},cand=new Set(tiles.filter(t=>blue(t)&&!d.wall[t.key]&&!d.top[t.key]&&!d.solid[t.key]&&!d.stand[t.key]&&(t.hot||!F.has(t.key))).map(t=>t.key)),core=new Map();
+ for(let y=1;y<g.H-1;y++)for(let x=1;x<g.W-1;x++){const k=g.at(x,y);if(!cand.has(k))continue;let n=0;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++)if(cand.has(g.at(x+u,y+v)))n++;if(n>=8)core.set(k,(core.get(k)||0)+1);}
+ for(const k of cand){const t=by.get(k);if(d.water[k]||!((core.get(k)||0)>=2&&(t.hot||t.n>=12)))continue;for(const q of sibs(k))d.water[q]=1;w++;}
+ // a flame has both orange and yellow in it; gold only has yellow
+ for(const t of tiles)if(t.og>=2&&t.ye>=2&&t.fire<.95&&t.n<=30&&d.glow[t.key]==null&&!d.solid[t.key]){for(const k of sibs(t.key))d.glow[k]=1;f++;}
+ if(!w&&!f&&!wl)STU.undo.pop();saveProfile();stuBtns();const L=[wl?`${wl} wall${wl>1?'s':''}`:'',f?`${f} glowing tile${f>1?'s':''}`:'',w?`${w} water tile${w>1?'s':''}`:''].filter(Boolean);toast(L.length?`Found ${L.length>1?L.slice(0,-1).join(', ')+' and '+L[L.length-1]:L[0]}. Undo if it guessed wrong, and touch up in Paint.`:'Nothing here looks like a wall, fire or water. Use Paint, or ask an AI below.',5000);};
 const TID=i=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[i/10|0]+i%10;
 function scenePrompt(){const{tiles,grid}=sceneTiles(),t=tiles.sort((a,b)=>b.n-a.n).slice(0,200),id=new Map(t.map((q,i)=>[q.key,TID(i)]));localStorage.setItem('tsnes.scene',JSON.stringify({game:game.id,ids:Object.fromEntries(t.map(q=>[id.get(q.key),q.key]))}));
  const hx=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''),lm=p=>p?String(Math.min(9,Math.floor((p[0]*.3+p[1]*.59+p[2]*.11)/25.6))):'.';
@@ -3421,14 +3634,18 @@ Work out the scene, then reply with ONE JSON object in a \`\`\`json code block a
  "water": ["codes of water, sea or river tiles"],
  "glow": ["codes of tiles that give off light: torches, lamps, windows, lava, screens"],
  "shine": ["codes of shiny tiles: metal, ice, glass, polished floor"],
- "stand": ["codes of single objects that stand up: pots, signs, trees, pillars"],
+ "stand": ["codes of single flat objects that stand up: signs, trees, fences"],
+ "round": ["codes of round solid objects: pots, barrels, pillars"],
+ "box": ["codes of box-shaped objects: crates, chests, tables"],
+ "dome": ["codes of rounded lumps: bushes, rocks"],
+ "stairs": ["codes of stair tiles that climb toward the top of the screen"],
  "height": {"code": 6}
 }
 Rules: use only codes from the list. Leave ordinary floor and grass out of every list. "height" is extra height in pixels (1-20) for low things like tables, blocks and ledges that aren't walls. Every field is optional; if you're not sure about a tile, leave it out.`;}
 function applyScene(j){let ids;try{const s=JSON.parse(localStorage.getItem('tsnes.scene')||'null');if(s&&s.game===game.id)ids=s.ids;}catch{}if(!ids)throw new Error('Copy the prompt for this scene first, then paste the AI’s answer to it.');const d=sdep();let n=0;
  const keys=a=>(Array.isArray(a)?a:[]).map(c=>ids[String(c).trim().toUpperCase()]).filter(Boolean);
- for(const[f,t]of[['wall','wall'],['top','top'],['water','water'],['stand','stand']])for(const o of keys(j[f])){for(const k of sibs(o)){for(const q of['wall','top','water','stand'])delete d[q][k];d[t][k]=1;}n++;}
- cutOut(keys(j.stand));
+ for(const[f,t]of[['wall','wall'],['top','top'],['water','water'],['stand','stand']])for(const o of keys(j[f])){for(const k of sibs(o)){unTag(k);d[t][k]=1;}n++;}
+ cutOut(keys(j.stand));for(const f of['round','box','dome','stairs']){const a=keys(j[f]);if(a.length)n+=applyShape(a.flatMap(k=>[...sibs(k)]),f,0)?a.length:0;}
  for(const o of keys(j.glow)){for(const k of sibs(o))d.glow[k]=1;n++;}for(const o of keys(j.shine)){for(const k of sibs(o))d.shine[k]=5;n++;}
  for(const[c,v]of Object.entries(j.height||{})){const k=ids[String(c).trim().toUpperCase()];if(k&&!d.wall[k]&&!d.top[k]){d.tiles[k]=Math.max(-8,Math.min(24,Math.round(+v)||0));n++;}}
  if(j.mood in MOODS){const r=moodSrc();r.mood=j.mood;r.set={};n++;}return n;}
@@ -3446,7 +3663,7 @@ const LAYK=['h','g','s','c'];
 const ELIT={x:.25,y:.15,touch:0,raf:0};
 const mapStr=a=>[...a].map(v=>v.toString(36)).join('');
 function edLayer(l){ED.layer=l;for(const b of $$('[data-el]')){b.classList.toggle('on',b.dataset.el===l);if(b.dataset.el==='c')b.hidden=ED.cells[0].cg>=128||!snesOn();}const art=l==='art';$('#edpal').hidden=!art;$('#edVals').hidden=art;$('#edLayBox').hidden=art;
- if(!art){const L=ELAY[l];if(ED.val==null||ED.val>L.max)ED.val=Math.min(L.max,l==='h'?6:5);$('#edLayHint').textContent=L.hint;$('#edAuto').innerHTML=L.auto.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');edVals();if(ED.tool==='erase')setTool('pen');}edDraw();}
+ if(!art){const L=ELAY[l];if(ED.val==null||ED.val>L.max)ED.val=Math.min(L.max,l==='h'?6:5);$('#edLayHint').textContent=l==='h'&&[...ED.tiles.keys()].some(k=>game.profile.depth.solid[k]>1)?'This is part of a 3D shape. Painting a height here replaces that shape with your own.':L.hint;$('#edAuto').innerHTML=L.auto.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');edVals();if(ED.tool==='erase')setTool('pen');}edDraw();}
 for(const b of $$('[data-el]'))b.onclick=()=>edLayer(b.dataset.el);
 const heat=(v,m)=>{const t=v/m;return[Math.round(40+215*Math.min(1,t*1.4)),Math.round(30+200*Math.pow(t,1.3)),Math.round(90+60*Math.sin(t*3))];};
 function edVals(){const L=ELAY[ED.layer],box=$('#edVals');box.innerHTML='';for(const v of L.vals){const b=document.createElement('button');b.textContent=v;b.className='val'+(ED.val===v&&!ED.erase?' on':'');b.style.background=`rgb(${heat(v,L.max)})`;b.setAttribute('aria-label',`${L.n} ${v}`);b.onclick=()=>{ED.val=v;ED.erase=false;if(ED.tool==='erase')setTool('pen');edVals();};box.appendChild(b);}}
@@ -3478,11 +3695,14 @@ function edLit(){ELIT.raf=0;if($('#editor').hidden||!ED.tiles)return;ELIT.raf=re
  c.getContext('2d').putImageData(im,0,0);}
 {const c=$('#edlit'),mv=e=>{const r=c.getBoundingClientRect();ELIT.x=(e.clientX-r.left)/r.width;ELIT.y=(e.clientY-r.top)/r.height;ELIT.touch=performance.now()/1000;};c.addEventListener('pointerdown',e=>{e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch{}mv(e);});c.addEventListener('pointermove',e=>{if(e.buttons||e.pressure)mv(e);});}
 // Save the painted layers with the tile they belong to.
-function edSaveLayers(){const maps=game.profile.depth.maps;let n=0;for(const t of ED.tiles.values()){if(t.locked)continue;const ch=LAYK.some(l=>t[l].some((v,i)=>v!==t[l+'0'][i]));if(!ch)continue;const m={};for(const l of['h','g','s'])if(t[l].some(v=>v))m[l]=mapStr(t[l]);if(t.c.some(v=>!v))m.c=mapStr(t.c);if(Object.keys(m).length)maps[t.key]=m;else delete maps[t.key];n++;}return n;}
+function edSaveLayers(){const maps=game.profile.depth.maps;let n=0;for(const t of ED.tiles.values()){if(t.locked)continue;const ch=LAYK.some(l=>t[l].some((v,i)=>v!==t[l+'0'][i]));if(!ch)continue;const m={},hc=t.h.some((v,i)=>v!==t.h0[i]);for(const l of['h','g','s'])if(t[l].some(v=>v))m[l]=mapStr(t[l]);if(t.c.some(v=>!v))m.c=mapStr(t.c);
+  // part of a box, dome, stairs or roof: its shape stays, unless you've painted a new one
+  if(maps[t.key]?.w&&!hc)m.w=maps[t.key].w;if(hc&&game.profile.depth.solid[t.key]>1)delete game.profile.depth.solid[t.key];if(Object.keys(m).length)maps[t.key]=m;else delete maps[t.key];n++;}return n;}
 
 /* ---------- a tiny demo cartridge made for this app: a cat, an old stone hall, and everything already painted ---------- */
-const DEMO={rom:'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',p:{"depth":{"style":"top","tiles":{"4:12db3472":8,"4:a82363ba":8,"4:27fa19a1":8,"4:46935d3e":8,"4:8f1a97ac":12,"4:3b0d0a38":12,"4:d5b10b75":12,"4:576e087b":12,"4:c37e774c":12,"4:5d2ceed8":12,"4:ed50381e":12,"4:a54165e5":12},"stand":{"4:9f808151":1,"4:8a1d2db9":1,"4:79f9e22d":1,"4:7ab2a3af":1},"glow":{"4:0f83b3c9":1,"4:10fa8905":1,"4:b5dadd85":1,"4:63c02890":1,"4:d768f208":1,"4:ca927550":1},"water":{"4:8763a306":1,"4:7a440a8a":1,"4:a4f24e63":1,"4:f2c70748":1},"wall":{"4:27aaec07":1,"4:0d1031fc":1,"4:b94a5a44":1,"4:0ba6b08c":1,"4:bd53788d":1,"4:eb09f9e9":1,"4:26b4aae9":1,"4:730061d9":1,"4:bbc38f7a":1,"4:569999f1":1,"4:d5e8b58b":1,"4:99be7531":1,"4:36442c58":1,"4:cbbc7bd8":1,"4:0f83b3c9":1,"4:63c02890":1,"4:bf44aa60":1,"4:915144e0":1,"4:10fa8905":1,"4:d768f208":1,"4:082a2000":1,"4:9abceb80":1,"4:b5dadd85":1,"4:ca927550":1},"top":{"4:54800fce":1,"4:15850416":1},"maps":{"4:9f808151":{"c":"0000000000000100000011010000111100000111000011110001111100111111"},"4:8a1d2db9":{"c":"0000000000100000111100001111000011100000111100001111100011111100"},"4:79f9e22d":{"c":"0111111101111111001111110011111100011111000011110000011100000000"},"4:7ab2a3af":{"c":"1111111011111110111111001111110011111000111100001110000000000000"}}},"rt":{"mood":"dungeon","wallH":24,"find":true,"lantern":false,"lights":[{"x":136,"y":150,"z":3,"c":"#38e0d0","p":70,"s":70,"f":"pulse","a":[{"h":1430623888,"dx":40,"dy":39},{"h":1345468394,"dx":-32,"dy":39},{"h":888839875,"dx":40,"dy":-33},{"h":-455612509,"dx":-32,"dy":-33}]}],"set":{},"places":[{"k":[[757321152,5662],[1325585131,5660],[-1941364559,2588],[-1227956412,1570],[-773314203,968],[-806894763,923],[-1858575703,617],[1963902427,589],[-1598246659,528],[1376785365,496],[2106518448,484],[-789184474,461],[-1511550029,423],[576320698,396],[693254944,353],[2096990830,336],[-1889139086,295],[1384387499,286],[-1835063385,282],[-1824599191,280],[1378762962,274],[-372243066,264],[1043314102,263],[-1989891089,261],[-1532058321,254],[-493127419,244],[-984160255,199],[1245765526,196],[-2028669748,182],[-1042973467,172],[841612551,153],[-845915818,144],[1032812548,133],[1990288681,132],[-964209487,132],[-336687059,131],[1272729934,130],[-812424292,127],[-890406816,120],[-598439206,110],[567436562,106],[1890888515,106],[929146977,105],[1111266699,105],[-1583627813,93],[-1638306424,89],[1781372675,77],[-1112742452,74],[-2126759333,30],[-943941636,30],[-1809850824,21],[-1527198538,21],[990980097,18],[-616526736,18],[404968607,17],[1305556377,17],[-1396461360,9],[-1179657770,8]],"mood":"chapel","set":{}}]}}};
+const DEMO={rom:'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',p:{"depth":{"style":"top","stand":{"4:9f15dafc":1,"4:05cdda3d":1,"4:3f9ece2d":1,"4:7d970105":1,"4:328e66a7":1,"4:6563d584":1,"4:9f808151":1,"4:8a1d2db9":1,"4:7ab2a3af":1,"4:79f9e22d":1,"4:690d26f9":1,"4:78997613":1,"4:f45bd773":1,"4:c5a843b5":1,"4:c68d133d":1,"4:b44d534d":1,"4:cbab0ea7":1,"4:94403f05":1,"4:4d317005":1,"4:8ed12057":1},"glow":{"4:e5652636":1,"4:b94a5a44":1,"4:ba3bca5c":1,"4:0ba6b08c":1,"4:f2ad0f0a":1,"4:26b4aae9":1,"4:7870de79":1,"4:730061d9":1,"4:0f83b3c9":1,"4:10fa8905":1,"4:ca927550":1},"water":{"4:8763a306":1,"4:7a440a8a":1,"4:a4f24e63":1,"4:f2c70748":1},"wall":{"4:d5e8b58b":1,"4:f2ad0f0a":1,"4:26b4aae9":1,"4:e5652636":1,"4:b94a5a44":1,"4:99be7531":1,"4:7870de79":1,"4:730061d9":1,"4:ba3bca5c":1,"4:0ba6b08c":1,"4:bbc38f7a":1,"4:bd53788d":1,"4:27aaec07":1,"4:569999f1":1,"4:eb09f9e9":1,"4:0d1031fc":1,"4:ca927550":1,"4:d768f208":1,"4:63c02890":1,"4:082a2000":1,"4:bf44aa60":1,"4:36442c58":1,"4:9abceb80":1,"4:915144e0":1,"4:cbbc7bd8":1,"4:b5dadd85":1,"4:10fa8905":1,"4:0f83b3c9":1},"top":{"4:54800fce":1,"4:15850416":1},"maps":{"4:9f15dafc":{"c":"0000000000000000000000000000011100011111001111110011111101111111"},"4:05cdda3d":{"c":"0000000000000000000000001110000011111000111111001111110011111110"},"4:6563d584":{"c":"0111111101111111000111110111111101111111011111110111111101111111"},"4:3f9ece2d":{"c":"1111111011111110111110001111111011111110111111101111111011111110"},"4:328e66a7":{"c":"0111111101111111011111110011111100111111000111110000111100000000"},"4:7d970105":{"c":"1111111011111110111111101111110011111100111110001111000000000000"},"4:9f808151":{"c":"0000000000000100000011110000111100000111000011110001111100111111"},"4:8a1d2db9":{"c":"0000000000100000111100001111000011100000111100001111100011111100"},"4:79f9e22d":{"c":"0111111101111111001111110011111100011111000011110000011100000000"},"4:7ab2a3af":{"c":"1111111011111110111111001111110011111000111100001110000000000000"},"4:9a3a611e":{"h":"00000000000000000ddddddd0ddddddd0ddddddd0ddddddd0ddddddd0ddddddd","w":"0000000000000000022222220222222202222222022222220222222202222222"},"4:5e8d2d6f":{"h":"0000000000000000ddddddd0ddddddd0ddddddd0ddddddd0ddddddd0ddddddd0","w":"0000000000000000222222202222222022222220222222202222222022222220"},"4:407c4193":{"h":"0ddddddd0ddddddd0ddddddd0ccccccc0bbbbbbb0aaaaaaa0999999908888888","w":"0222222202222222011111110111111101111111011111110111111101111111"},"4:23abc8ab":{"h":"ddddddd0ddddddd0ddddddd0ccccccc0bbbbbbb0aaaaaaa09999999088888880","w":"2222222022222220111111101111111011111110111111101111111011111110"},"4:4163af52":{"h":"0777777706666666055555550444444403333333022222220111111100000000","w":"0111111101111111011111110111111101111111011111110111111100000000"},"4:ae3036fd":{"h":"7777777066666660555555504444444033333330222222201111111000000000","w":"1111111011111110111111101111111011111110111111101111111000000000"},"4:12db3472":{"h":"7777777777777777777777777777777777777777777777777777777777777777","w":"2222222222222222222222222222222222222222222222222222222222222222"},"4:a82363ba":{"h":"7777777777777777777777777777777777777777777777777777777777777777","w":"2222222222222222222222222222222222222222222222222222222222222222"},"4:27fa19a1":{"h":"7777777777777777666666665555555544444444333333332222222211111111","w":"2222222211111111111111111111111111111111111111111111111111111111"},"4:46935d3e":{"h":"7777777777777777666666665555555544444444333333332222222211111111","w":"2222222211111111111111111111111111111111111111111111111111111111"},"4:4496d89e":{"h":"0000000000000000000000000000033300003444000345550034556600345666"},"4:4ba3de11":{"h":"0000000000033333333444444445555555566666666666666666677766777777"},"4:6293d950":{"h":"0000000033333000444443335555544466666555666666667776666677777766"},"4:8fae689d":{"h":"0000000000000000000000003330000044430000555430006655430066654300"},"4:69c922c8":{"h":"0034566600345666003455660003455600003445000033340000000300000000"},"4:f372c173":{"h":"7777777767777777666677776666666655666666445555553344444400333333"},"4:28753f6a":{"h":"7777777777777776777766666666666666666655555555444444443333333300"},"4:568783d3":{"h":"6665430066654300666543006554430054433000433000003000000000000000"},"4:690d26f9":{"c":"0000111000111111011111110111111101111111011111110111111101111111"},"4:78997613":{"c":"0111000011111100111111101111111011111110111111101111111011111110"},"4:8ed12057":{"c":"0111111100011111000111110001111100011111000111110001111100011111"},"4:f45bd773":{"c":"1111111011111000111110001111100011111000111110001111100011111000"},"4:4d317005":{"c":"0001111100011111000111110001111100011111000111110001111100011111"},"4:c5a843b5":{"c":"1111100011111000111110001111100011111000111110001111100011111000"},"4:94403f05":{"c":"0001111100011111000111110001111100011111000111110001111100011111"},"4:c68d133d":{"c":"1111100011111000111110001111100011111000111110001111100011111000"},"4:cbab0ea7":{"c":"0001111100011111011111110111111101111111011111110111111100011111"},"4:b44d534d":{"c":"1111100011111000111111101111111011111110111111101111111011111000"},"4:fee8675f":{"h":"8888888888888888888888888888888866666666666666666666666666666666"},"4:cd9f555f":{"h":"8888888888888888888888888888888866666666666666666666666666666666"},"4:c9fc79d1":{"h":"8888888888888888888888888888888866666666666666666666666666666666"},"4:8f1a97ac":{"h":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99999999","w":"2222222222222222222222222222222222222222222222221111111111111111"},"4:d5b10b75":{"h":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99999999","w":"2222222222222222222222222222222222222222222222221111111111111111"},"4:c37e774c":{"h":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99999999","w":"2222222222222222222222222222222222222222222222221111111111111111"},"4:ed50381e":{"h":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99999999","w":"2222222222222222222222222222222222222222222222221111111111111111"},"4:3b0d0a38":{"h":"8888888877777777666666665555555524444444233333332222222201100000","w":"1111111111111111111111111111111101111111011111111111111101100000"},"4:576e087b":{"h":"8888888877777777666666665555555544444444333333332222222200000001","w":"1111111111111111111111111111111111111111111111111111111100000001"},"4:5d2ceed8":{"h":"8888888877777777666666665555555544444444333333332222222210000000","w":"1111111111111111111111111111111111111111111111111111111110000000"},"4:a54165e5":{"h":"8888888877777777666666665555555544444440333333302222222000000110","w":"1111111111111111111111111111111111111110111111101111111000000110"}},"solid":{"4:9f15dafc":1,"4:05cdda3d":1,"4:3f9ece2d":1,"4:7d970105":1,"4:328e66a7":1,"4:6563d584":1,"4:9f808151":1,"4:8a1d2db9":1,"4:7ab2a3af":1,"4:79f9e22d":1,"4:9a3a611e":2,"4:5e8d2d6f":2,"4:407c4193":2,"4:23abc8ab":2,"4:4163af52":2,"4:ae3036fd":2,"4:12db3472":2,"4:a82363ba":2,"4:27fa19a1":2,"4:46935d3e":2,"4:4496d89e":3,"4:4ba3de11":3,"4:6293d950":3,"4:8fae689d":3,"4:69c922c8":3,"4:f372c173":3,"4:28753f6a":3,"4:568783d3":3,"4:690d26f9":1,"4:78997613":1,"4:f45bd773":1,"4:c5a843b5":1,"4:c68d133d":1,"4:b44d534d":1,"4:cbab0ea7":1,"4:94403f05":1,"4:4d317005":1,"4:8ed12057":1,"4:fee8675f":4,"4:cd9f555f":4,"4:c9fc79d1":4,"4:8f1a97ac":2,"4:d5b10b75":2,"4:c37e774c":2,"4:ed50381e":2,"4:3b0d0a38":2,"4:576e087b":2,"4:5d2ceed8":2,"4:a54165e5":2}},"rt":{"mood":"dungeon","wallH":0,"lean":70,"find":true,"lantern":false,"lights":[{"x":136,"y":150,"z":3,"c":"#38e0d0","p":70,"s":70,"f":"pulse","a":[{"h":1009575791,"dx":40,"dy":7},{"h":1345468394,"dx":-32,"dy":39},{"h":888839875,"dx":40,"dy":-33},{"h":-455612509,"dx":-32,"dy":-33}]}],"set":{},"places":[{"k":[[757321152,4292],[1325585131,4273],[-1941364559,3140],[-1227956412,2394],[-1598246659,684],[1376785365,635],[-1511550029,603],[576320698,560],[-806894763,549],[-773314203,524],[1601975394,500],[1963902427,379],[-984160255,371],[-1858575703,360],[1245765526,358],[-789184474,272],[2106518448,259],[-964209487,231],[1272729934,223],[1384387499,207],[-1835063385,198],[1032812548,193],[-336687059,192],[1990288681,191],[2096990830,186],[-372243066,184],[693254944,179],[-2028669748,178],[-1989891089,176],[567436562,164],[-1042973467,164],[1111266699,164],[1378762962,163],[1890888515,161],[1905762635,161],[-884870999,158],[-1824599191,153],[-983608717,153],[841612551,152],[1043314102,151],[-1889139086,148],[1136885624,146],[-1532058321,144],[1072427203,141],[-494326081,140],[-845915818,140],[-1657754031,138],[206661382,137],[2095888910,133],[-493127419,133],[-812424292,128],[-1639953899,127],[1965251233,120],[-890406816,119],[-598439206,103],[929146977,95],[-1583627813,87],[-1638306424,81],[1781372675,73],[-1112742452,68]],"mood":"chapel","set":{}}]}}};
 async function startDemo(){const rom=await gunzip(unb64(DEMO.rom)),id=hex(fnv(rom))+rom.length.toString(16);if(!await DB.get('data','prof:'+id))await DB.put('data','prof:'+id,normProfile(JSON.parse(JSON.stringify(DEMO.p)),'Lantern Hall'));
+ for(const g of lib)if(g.name==='Lantern Hall demo'&&g.id!==id)g.name='Lantern Hall demo (old)';
  await addRomBytes(rom,'Lantern Hall demo.sfc',false);closeSheet();await startGame(id);if(!S.rt)setRT(true,true);toast('Go through the doorway on the right to see the colored windows.',5000);}
 $('#stuDemo').onclick=()=>startDemo().catch(e=>toast(e.message,5000));
 /* ---------- sheet + settings ---------- */
