@@ -14,6 +14,7 @@ Written 30 December 2026. Start the next session by reading this file.
 - See-through layers such as clouds and mist lie on the scene in 3D (`veils`). Layers tab, See-through, sets it by hand and is saved as `depth.layers[n].veil`.
 - Match the scene turns into a thunderstorm while the game makes its own lightning (`ownStorm`).
 - Rain leaves the ground wet, with puddles that reflect lamps (`uWet`). New weather: fog (`fogDraw`). New light source: a full day every 24 minutes.
+- Lamps tab: a lamp can belong to an object. Tap one torch and every copy in the game burns, flipped ones included, and `lampSeek` finds ones drawn differently in the same flame colors. Single lamps can be duplicated, or put on every match.
 
 ## Left to do, most useful first
 
@@ -36,4 +37,5 @@ Written 30 December 2026. Start the next session by reading this file.
 - Reading the scene: `compose3D`, then `raiseWalls` (wall heights from the foot), `groundMap` (the scene seen from above), `borrowFloor` and `underWalls` (floor behind things), `standProps` and `paintSpriteCards` (upright characters and props).
 - Light: `RT_TRACE` is the tracer, `rtCast` lists who casts shadows, `roundOf` and `rtRound` make the round solids, `wallLean` sets how far walls lean back.
 - Studio tools: `buildWall` (Wall base), `findWalls` (Auto), `objectAt` (one tap finds the whole object), `shapeTiles` and `applyShape` (3D shapes), `scanTiles` (cuts objects out of the floor).
+- Object lamps: `lampPick` (what a tap selects), `lampSeek` (look-alikes), `objLights` (their light), `flick` (flicker). `depth.lamp[tile]` = `{o: lamp, m: which colors burn, a: found by itself}`, settings in `rt.objs`.
 - Saved with each game: `depth.solid[tile]` is 1 round, 2 box, 3 dome, 4 stairs, 5 roof. `depth.maps[tile]` holds `h` height, `g` glow, `s` shine, `c` cut-out, and `w` wall part (1 front, 2 top, 3 roof).

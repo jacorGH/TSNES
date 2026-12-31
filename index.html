@@ -194,6 +194,8 @@ body.stuplay #ctl{display:grid!important}body.stuplay.ov #ctl{display:block!impo
 #edlit{border-radius:8px;image-rendering:pixelated;touch-action:none;background:#1a1721}
 #edVals{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.val{min-width:34px;height:34px;border-radius:8px;border:2px solid #fff;box-shadow:0 0 0 1px #0003;color:#fff;font-weight:700;text-shadow:0 1px 2px #000}.val.on{box-shadow:0 0 0 3px var(--ink)}
 @media(max-width:350px){#studio .stuTop{gap:4px}#studio .stuTop .btn{padding:8px 7px}#studio .stuTop .ib{width:33px}}
+#stuPins .pin.all{border-radius:5px}
+body.stu #toast{pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* iOS 26 blurs the top of home-screen apps, about 40px past the status bar. A solid strip fills that band, and everything else starts below it. */
 html.iosapp{--cap:40px}
@@ -595,14 +597,18 @@ if(navigator.standalone===true&&window.CSS&&CSS.supports('animation-timeline','s
    <p class="note">Painting marks the tile itself, so every copy of it in the game changes with one stroke. For single pixels, open a tile or character in Tools, Pick, Edit, and paint its Height, Glow and Shine layers.</p>
   </div>
   <div data-sp="lamps" hidden>
+   <div class="row" id="lampMode"><button class="chipb" id="lampAll">🔁 Every one in the game</button><button class="chipb" id="lampOne">📍 Just this spot</button></div>
    <p class="note" id="lampCount"></p>
    <div id="lampBox" hidden>
     <div class="row"><span id="lampCol" class="row" style="margin:0"></span><input type="color" id="lampPick" aria-label="Lamp color"><select id="lampF" aria-label="Flicker"><option value="flame">Flickers like a flame</option><option value="steady">Steady</option><option value="pulse">Slow pulse</option></select></div>
     <label class="sld"><span>Size</span><input type="range" id="lampS" min="16" max="150"></label>
     <label class="sld"><span>Brightness</span><input type="range" id="lampP" min="10" max="250"></label>
     <label class="sld"><span>Height above the ground</span><input type="range" id="lampZ" min="1" max="44"></label>
-    <div class="row"><button class="btn warn" id="lampDel">Remove this lamp</button></div>
+    <div class="row"><button class="btn pri" id="lampEvery" data-l="one">Put it on every match</button><button class="btn" id="lampDup" data-l="one">Duplicate</button><button class="btn warn" id="lampDel">Remove this lamp</button></div>
+    <div class="row" data-l="ob"><label>What glows <select id="lampG"><option value="flame">Just the bright part</option><option value="all">The whole object</option></select></label></div>
+    <div class="row" data-l="ob"><label class="ck"><input type="checkbox" id="lampLook"> Also light ones drawn differently, in the same flame colors</label></div>
    </div>
+   <p class="note" id="lampTot"></p>
    <div class="row"><label class="ck"><input type="checkbox" id="stuLan"> Lantern around my character</label></div>
    <div class="row"><label class="ck"><input type="checkbox" id="stuFind"> Light up flames by themselves in dark places</label></div>
   </div>
@@ -956,7 +962,7 @@ async function restoreGame(b){const body=await unwrap(MAGIC.game,b),n=new DataVi
 const PACK_KEYS=['tiles','colors','depth','light','fx','actions','watches','cheats','walk','achievements','tr','rt'];
 function packSummary(p){const d=p.depth||{},n=o=>Object.keys(o||{}).length,pl=(k,w)=>`${k} ${w}${k>1?'s':''}`,out=[];
  if(n(p.tiles))out.push(pl(n(p.tiles),'tile edit'));if(p.colors?.length)out.push(pl(p.colors.length,'recolor'));const tags=n(d.stand)+n(d.glow)+n(d.water)+n(d.tiles)+n(d.flat)+n(d.wall)+n(d.top)+n(d.shine)+n(d.solid);if(tags)out.push(pl(tags,'depth and light tag'));if(n(d.maps))out.push(pl(n(d.maps),'sculpted tile'));
- if(p.rt&&(p.rt.mood!=='auto'||n(p.rt.set)))out.push('a lighting mood');if(p.rt?.places?.length)out.push(pl(p.rt.places.length,'place mood'));if(p.rt?.lights?.length)out.push(pl(p.rt.lights.length,'lamp'));
+ if(p.rt&&(p.rt.mood!=='auto'||n(p.rt.set)))out.push('a lighting mood');if(p.rt?.places?.length)out.push(pl(p.rt.places.length,'place mood'));if(p.rt?.lights?.length)out.push(pl(p.rt.lights.length,'lamp'));if(n(p.rt?.objs))out.push(pl(n(p.rt.objs),'lit object'));
  if(p.light&&p.light.source!=='off')out.push('lighting');if(p.fx&&p.fx.mode!=='off')out.push('weather');
  if(p.achievements?.length)out.push(pl(p.achievements.length,'achievement'));if(p.tr&&Object.keys(p.tr.lines||{}).length)out.push(pl(Object.keys(p.tr.lines).length,'translated line'));
  if(p.actions?.length)out.push(pl(p.actions.length,'action button'));if(p.watches?.length)out.push(pl(p.watches.length,'watch'));if(p.cheats?.length)out.push(pl(p.cheats.length,'cheat'));
@@ -975,7 +981,7 @@ async function openPack(b){const p=JSON.parse(dec(await unwrap(MAGIC.pack,b)));i
  if(!confirm(`Apply “${p.title}”${p.author?' by '+p.author:''} to ${target.name}?\n\nIt adds ${p.summary}. Your own changes stay, unless the pack changes the same thing.`))return;
  const cur=game&&game.id===target.id?game.profile:normProfile(await DB.get('data','prof:'+target.id),target.name),d=p.data||{};
  Object.assign(cur.tiles,d.tiles||{});for(const k of['tiles','stand','flat','glow','water','wall','top','shine','maps','solid','layers'])Object.assign(cur.depth[k],d.depth?.[k]||{});
- if(d.rt){const same=q=>cur.rt.lights.some(o=>JSON.stringify(o.a)===JSON.stringify(q.a));cur.rt.lights.push(...(d.rt.lights||[]).filter(q=>!same(q)));if(d.rt.mood&&(d.rt.mood!=='auto'||Object.keys(d.rt.set||{}).length)){cur.rt.mood=d.rt.mood;cur.rt.set={...d.rt.set};}if(d.rt.wallH)cur.rt.wallH=d.rt.wallH;if(d.rt.lean!=null&&d.rt.lean!==RTDEF.lean)cur.rt.lean=d.rt.lean;if(d.rt.lantern)cur.rt.lantern=true;for(const q of d.rt.places||[])if(!cur.rt.places.some(o=>String(o.k)===String(q.k)))cur.rt.places.push(q);}
+ if(d.rt){const same=q=>cur.rt.lights.some(o=>JSON.stringify(o.a)===JSON.stringify(q.a));cur.rt.lights.push(...(d.rt.lights||[]).filter(q=>!same(q)));if(d.rt.mood&&(d.rt.mood!=='auto'||Object.keys(d.rt.set||{}).length)){cur.rt.mood=d.rt.mood;cur.rt.set={...d.rt.set};}{const mv={};for(const i in d.rt.objs||{}){let n=1;while(cur.rt.objs[n])n++;cur.rt.objs[n]=d.rt.objs[i];mv[i]=n;}for(const k in d.depth?.lamp||{}){const q=d.depth.lamp[k];if(mv[q.o])cur.depth.lamp[k]={...q,o:mv[q.o]};}}if(d.rt.wallH)cur.rt.wallH=d.rt.wallH;if(d.rt.lean!=null&&d.rt.lean!==RTDEF.lean)cur.rt.lean=d.rt.lean;if(d.rt.lantern)cur.rt.lantern=true;for(const q of d.rt.places||[])if(!cur.rt.places.some(o=>String(o.k)===String(q.k)))cur.rt.places.push(q);}
  if(d.depth&&'overlay'in d.depth&&d.depth.overlay!==null)cur.depth.overlay=d.depth.overlay;
  if(d.colors?.length)cur.colors=d.colors;if(d.depth?.style)cur.depth.style=d.depth.style;if(d.light&&d.light.source!=='off')cur.light=d.light;if(d.fx&&d.fx.mode!=='off')cur.fx=d.fx;if(d.walk)Object.assign(cur.walk,d.walk);
  const addU=(arr,items,key)=>{for(const it of items||[])if(!arr.some(x=>x[key]===it[key]))arr.push(it);};
@@ -1034,7 +1040,7 @@ async function startNow(id){const meta=lib.find(g=>g.id===id);if(!meta)return;co
  P.sram=M._s9x_sram();fps=M._s9x_fps();
  meta.played=Date.now();DB.put('data','lib',lib);
  game={id,sys,name:meta.name,profile:normProfile(await DB.get('data','prof:'+id),meta.name)};
- if(STU.on)studioClose();RT.reset=true;G.capAuto=0;TC.hot.fill(0);SIB.clear();SPL.clear();for(const k of[2,4,8])TC[k].his=new Array(TC[k].his.length);PLC.cur=null;WALKED.clear();BFC.clear();WBM.clear();STU.live.clear();STU.lamp=-1;STU.lan=null;
+ if(STU.on)studioClose();RT.reset=true;G.capAuto=0;TC.hot.fill(0);SIB.clear();SPL.clear();for(const k of[2,4,8])TC[k].his=new Array(TC[k].his.length);PLC.cur=null;WALKED.clear();BFC.clear();STU.ob=0;OBL.list=[];OBL.n=0;OBL.tor=0;WBM.clear();STU.live.clear();STU.lamp=-1;STU.lan=null;
  document.body.dataset.sys=sys;$('#title').textContent=game.name;$('#empty').hidden=true;applyPreset(rom);applyEnh();PZ.z=1;pzApply();
  ACH.grace=frameNo+180;GH.p=null;GH.mode=null;CH.active=null;TR.q=[];TR.batch=null;TR.cur=null;$('#trBox').hidden=true;$('#chalBanner').hidden=true;$('#raceChip').hidden=true;$('#ghost').hidden=true;setTimeout(()=>{if(S.replay)rpOn(true);},500);
  // SNES-only tools (3D, tile editing, tap to walk) step aside for handheld games, and come back for SNES ones.
@@ -1046,7 +1052,7 @@ async function startNow(id){const meta=lib.find(g=>g.id===id);if(!meta)return;co
 
 /* ---------- game data (profile) ---------- */
 function normProfile(p,name){p=p||{};return{v:1,name:p.name||name,actions:p.actions||[],walk:Object.assign({layer:0,diagonal:true},p.walk),
- watches:p.watches||[],cheats:p.cheats||[],tiles:p.tiles||{},sheets:p.sheets||[],colors:p.colors||[],depth:{style:p.depth?.style||'top',tiles:p.depth?.tiles||{},stand:p.depth?.stand||{},flat:p.depth?.flat||{},glow:p.depth?.glow||{},water:p.depth?.water||{},wall:p.depth?.wall||{},top:p.depth?.top||{},shine:p.depth?.shine||{},maps:p.depth?.maps||{},solid:p.depth?.solid||{},layers:p.depth?.layers||{},overlay:p.depth?.overlay??(p.depth?.flatBG3?[2]:null)},light:Object.assign({source:'off',addr:'',max:24},p.light),rt:Object.assign({},RTDEF,p.rt,{lights:(p.rt?.lights||[]).slice(),set:Object.assign({},p.rt?.set),places:(p.rt?.places||[]).slice()}),
+ watches:p.watches||[],cheats:p.cheats||[],tiles:p.tiles||{},sheets:p.sheets||[],colors:p.colors||[],depth:{style:p.depth?.style||'top',tiles:p.depth?.tiles||{},stand:p.depth?.stand||{},flat:p.depth?.flat||{},glow:p.depth?.glow||{},water:p.depth?.water||{},wall:p.depth?.wall||{},top:p.depth?.top||{},shine:p.depth?.shine||{},maps:p.depth?.maps||{},lamp:p.depth?.lamp||{},solid:p.depth?.solid||{},layers:p.depth?.layers||{},overlay:p.depth?.overlay??(p.depth?.flatBG3?[2]:null)},light:Object.assign({source:'off',addr:'',max:24},p.light),rt:Object.assign({},RTDEF,p.rt,{lights:(p.rt?.lights||[]).slice(),objs:JSON.parse(JSON.stringify(p.rt?.objs||{})),set:Object.assign({},p.rt?.set),places:(p.rt?.places||[]).slice()}),
  fx:Object.assign({mode:'off',addr:''},p.fx),packs:p.packs||[],gestures:Object.assign({talk:['A'],menu:['X'],tool:['Y'],back:['B']},p.gestures),
  controls:Object.assign({preset:'none',rotate:['A'],rotate2:['B'],drop:['Down'],cell:8,jump:['B'],attack:['Y'],tilt:false},p.controls),layout:p.layout||{},notes:p.notes||'',enh:Object.assign({},p.enh),presetDone:!!p.presetDone,
  achievements:p.achievements||[],chBest:p.chBest||{},tr:Object.assign({on:false,lang:'English',auto:false},p.tr,{lines:Object.assign({},p.tr?.lines)})};}
@@ -1556,7 +1562,7 @@ function renderTiles(){const box=$('#tileList');box.innerHTML='';if(!game)return
 
 /* ---------- 3D depth view: layers and sprites lifted by drawing order, colors from the real frame ---------- */
 const G={rafN:0,W:256,on:false,gl:null,u:{},u2:{},H:224,ax:1,oy:0,ot:0,py:0,pt:0,zoom:1,tint:[1,1,1],hasOv:false,base:null,ovl:new Uint8Array(256*240*4),cgl:new Uint32Array(256),
- flatK:0,fS:[0,1,2,3].map(()=>new Uint8Array(256*240)),eS:[0,1,2,3].map(()=>new Uint8Array(256*240)),obE:new Uint8Array(256*240),ex:new Uint8Array(256*240*4),gt:new Uint8Array(256*304*2),bo:new Uint8Array(256*240),miss:new Uint8Array(256*240),un:new Uint8Array(256*240*4),hasUn:false,veil:0,behind:false,sl:1,kd:new Uint8Array(256*240),eL:new Uint8Array(256),aL:new Uint8Array(256),held:0,hk:1,anyFx:null,pickH:null,capAuto:0,boxL:new Uint8Array(240),boxR:new Uint8Array(240),aux:new Uint8Array(256*240*2),glows:[],glowSeen:new Set(),sun:{D:[.2,.6],L:.3,A:.3,K:.1,dark:0},obS:new Uint8Array(256*240),code:new Uint16Array(256*240),pm:new Uint8Array(256*240),
+ flatK:0,fS:[0,1,2,3].map(()=>new Uint8Array(256*240)),eS:[0,1,2,3].map(()=>new Uint8Array(256*240)),obE:new Uint8Array(256*240),obL:new Uint8Array(256*240),lo:new Uint8Array(256*240),loS:[0,1,2,3].map(()=>new Uint8Array(256*240)),hasLo:false,ex:new Uint8Array(256*240*4),gt:new Uint8Array(256*304*2),bo:new Uint8Array(256*240),miss:new Uint8Array(256*240),un:new Uint8Array(256*240*4),hasUn:false,veil:0,behind:false,sl:1,kd:new Uint8Array(256*240),eL:new Uint8Array(256),aL:new Uint8Array(256),held:0,hk:1,anyFx:null,pickH:null,capAuto:0,boxL:new Uint8Array(240),boxR:new Uint8Array(240),aux:new Uint8Array(256*240*2),glows:[],glowSeen:new Set(),sun:{D:[.2,.6],L:.3,A:.3,K:.1,dark:0},obS:new Uint8Array(256*240),code:new Uint16Array(256*240),pm:new Uint8Array(256*240),
  hole:new Uint8Array(256*240),vis:new Uint8Array(256*240),rowOv:new Uint8Array(240),standIdx:new Uint8Array(128),cards:[],pack:{x:0,y:0,rh:0},
  atlas:new Uint8Array(512*512*4),cardData:new Float32Array(64*8),u3:{},u4:{},fbW:0,fbH:0,
  rl:new Uint8Array(2048),wl:new Int8Array(2048),rl2:new Uint8Array(2048),wl2:new Int8Array(2048),cg:[0,1,2,3].map(()=>new Uint8Array(256*240)),obC:new Uint8Array(256*240),M:null,inv:null,memo:new Map(),rgba:new Uint8Array(256*240*4),h:new Float32Array(256*240),
@@ -1653,7 +1659,7 @@ const orderFor=s=>{const m=s.R[5]&7;return m===0?ORDER[0]:m===1?ORDER[s.R[5]&8?'
 // Per-tile data from the game file (height, walls, glow, water, shine, painted maps), found by each tile's original fingerprint.
 // Looked up once per tile, then again only when that tile's video memory or the game file changes.
 function keyAt(s,wa,bpp){const h=bpp+':'+hex(fnv(s.V,wa*2,bpp*8)),e=PT.vmap.get(h);return e?e.key:h;}
-const FXI=new Map(),FXK=['tiles','stand','flat','glow','water','wall','top','shine','maps','solid'];
+const FXI=new Map(),FXK=['tiles','stand','flat','glow','water','wall','top','shine','maps','solid','lamp'];
 const mapOf=t=>{const a=new Uint8Array(64);for(let i=0;i<64;i++)a[i]=parseInt(t[i]||'0',36)||0;return a;};
 function fxDirty(){G.fxv=(G.fxv|0)+1;FXI.clear();G.anyFx=null;for(const k of[2,4,8])TC[k].inf.fill(undefined);}
 function anyFx(){if(G.anyFx==null){const d=game.profile.depth;G.anyFx=FXK.some(k=>{for(const _ in d[k])return true;return false;});}return G.anyFx;}
@@ -1669,10 +1675,11 @@ function sprLink(s,sps){const now=new Map();for(const sp of sps){const p=SPL.get
   if(frameNo-p.t<20)continue;for(let y=0;y<sp.h/8;y++)for(let x=0;x<sp.w/8;x++){const a=objWA(p,x,y),b=objWA(sp,x,y);if(readTile(s.V,a,4).some(v=>v)&&readTile(s.V,b,4).some(v=>v))sibLink(keyAt(s,a,4),keyAt(s,b,4));}}
  SPL.clear();for(const[i,v]of now)SPL.set(i,v);}
 function fxOf(key){let q=FXI.get(key);if(q!==undefined)return q;q=fxOwn(key);if(SIB.has(key))for(const k of SIB.get(key)){const o=k!==key&&fxOwn(k);if(!o)continue;const g=o.g||(o.gm?1:0);if(!q){q={...o,hm:null,gm:null,sm:null,cm:null,wm:null,g};continue;}
-  if(!(q.f&15))q.f|=o.f&15;if(!(q.f>>5))q.f|=o.f&224;if(!q.g&&!q.gm&&!(q.f&16)){q.g=g;q.f|=o.f&16;}if(!q.b)q.b=o.b;}FXI.set(key,q);return q;}
+  if(!(q.f&15))q.f|=o.f&15;if(!(q.f>>5))q.f|=o.f&224;if(!q.g&&!q.gm&&!(q.f&16)){q.g=g;q.f|=o.f&16;}if(!q.b)q.b=o.b;if(!q.lo)q.lo=o.lo;}FXI.set(key,q);return q;}
 function fxOwn(key){const d=game.profile.depth,m=d.maps[key],g=d.glow[key],b=d.tiles[key]||0,
   f=(d.stand[key]?1:0)|(d.water[key]?2:0)|(d.wall[key]?4:0)|(d.top[key]?8:0)|(g===0?16:0)|Math.min(7,d.shine[key]|0)<<5;
- return b||f||g||m||d.flat[key]||d.solid[key]?{b,f,g:g?1:0,hm:m&&m.h?mapOf(m.h):null,gm:m&&m.g?mapOf(m.g).map(v=>Math.min(254,v*28)):null,sm:m&&m.s?mapOf(m.s):null,cm:m&&m.c?mapOf(m.c):null,wm:m&&m.w?mapOf(m.w):null,sh:d.solid[key]|0,flat:!!d.flat[key]}:null;}
+ const L=d.lamp?.[key],lm=L?lampMask(L):0;
+ return b||f||g||m||lm||d.flat[key]||d.solid[key]?{lo:lm?[L.o,lm]:null,b,f,g:g?1:0,hm:m&&m.h?mapOf(m.h):null,gm:m&&m.g?mapOf(m.g).map(v=>Math.min(254,v*28)):null,sm:m&&m.s?mapOf(m.s):null,cm:m&&m.c?mapOf(m.c):null,wm:m&&m.w?mapOf(m.w):null,sh:d.solid[key]|0,flat:!!d.flat[key]}:null;}
 function infoAt(s,wa,bpp){const c=TC[bpp],ti=(wa*2)/(bpp*8)|0;let q=c.inf[ti];if(q===undefined){const k=keyAt(s,ti*bpp*4,bpp);slotSeen(c,ti,k);q=c.inf[ti]=fxOf(k);}return q;}
 // Decoded-tile cache for the 3D view: each 8×8 tile is decoded once and redone only when its video memory changes.
 const TC={2:{d:new Uint8Array(4096*64),ok:new Uint8Array(4096),inf:new Array(4096),his:new Array(4096)},4:{d:new Uint8Array(2048*64),ok:new Uint8Array(2048),inf:new Array(2048),his:new Array(2048)},8:{d:new Uint8Array(1024*64),ok:new Uint8Array(1024),inf:new Array(1024),his:new Array(1024)},sh:new Uint8Array(65536),fresh:false,hot:new Uint8Array(4096),at:new Int32Array(4096)};
@@ -1685,7 +1692,7 @@ function glowLUTs(cgl,auto){const eL=G.eL,aL=G.aL;for(let i=0;i<256;i++){const v
   eL[i]=Math.max(0,Math.min(254,(m*.6+l*.4-.36)*520))&254;
   aL[i]=auto>0&&r>.82&&g>r*.24&&g<=r&&g>b*1.1&&b<r*.5?Math.min(255,auto*255*Math.min(1,(r-.78)*6)*Math.min(1,(.62-b/r)*3))|1:0;}}
 function opBG(s,b,H,inf){const bg=b.bg,op=G.bg[bg],bst=G.bgB[bg],cga=G.cg[bg],fl=G.fS[bg],em=G.eS[bg],eL=G.eL,old=inf&&S.glowFx&&!rtOn();
- const ts=b.big?16:8,mw=b.size&1?64:32,mh=b.size&2?64:32,V=s.V,D=TC[b.bpp].d;op.fill(0);if(inf){bst.fill(0);fl.fill(0);em.fill(0);}
+ const ts=b.big?16:8,mw=b.size&1?64:32,mh=b.size&2?64:32,V=s.V,D=TC[b.bpp].d;op.fill(0);if(G.hasLo)G.loS[bg].fill(0);if(inf){bst.fill(0);fl.fill(0);em.fill(0);}
  for(let sy=0;sy<H;sy++){const y=(sy+b.v)&(mh*ts-1),ty=y/ts|0;let lt=-1,pr=0,o0=0,o1=0,hf=0,cgb=0,i0=null,i1=null,r8=0;
   for(let sx=0;sx<256;sx++){const x=(sx+b.h)&(mw*ts-1),tx=x/ts|0;
    if(tx!==lt){lt=tx;const si=(tx>=32?1:0)+(ty>=32?(b.size===3?2:1):0),a=(b.sc+si*0x400+(ty&31)*32+(tx&31))&0x7FFF,e=V[a*2]|V[a*2+1]<<8;
@@ -1696,11 +1703,11 @@ function opBG(s,b,H,inf){const bg=b.bg,op=G.bg[bg],bst=G.bgB[bg],cga=G.cg[bg],fl
      if(old&&(i0&&i0.g||i1&&i1.g)){const ox=sx-(x%ts),oy=sy-(y%ts),gk=(oy+32)*1024+ox+32;if(!G.glowSeen.has(gk)){G.glowSeen.add(gk);G.glows.push(ox+ts/2,oy+ts/2);}}}}
    const k=x%ts,h=k>>3,kk=hf?7-(k&7):k&7,c=D[(h?o1:o0)+kk];
    if(c){const i=sy*256+sx;op[i]=pr;const ci=(cgb+c)&255;cga[i]=ci;const q=h?i1:i0;
-    if(q){const t=r8+kk;bst[i]=q.b+(q.hm?q.hm[t]:0);fl[i]=(q.sm?q.f&31|Math.min(7,q.sm[t])<<5:q.f)&(q.cm&&!q.cm[t]?254:255);if(q.wm){const v=q.wm[t];fl[i]=fl[i]&227|(v===1?12:v===2?24:v===3?20:fl[i]&16);}em[i]=q.gm?q.gm[t]:q.g?eL[ci]:0;}}}}}
-function opOBJ(s,sps,H,inf){const ob=G.ob,bb=G.obB,oc=G.obC,os=G.obS,oe=G.obE,V=s.V,D=TC[4].d,eL=G.eL,aL=G.aL;ob.fill(0);bb.fill(0);os.fill(0);oe.fill(0);
+    if(q){const t=r8+kk;bst[i]=q.b+(q.hm?q.hm[t]:0);fl[i]=(q.sm?q.f&31|Math.min(7,q.sm[t])<<5:q.f)&(q.cm&&!q.cm[t]?254:255);if(q.wm){const v=q.wm[t];fl[i]=fl[i]&227|(v===1?12:v===2?24:v===3?20:fl[i]&16);}em[i]=q.gm?q.gm[t]:q.g?eL[ci]:0;if(q.lo&&c<16&&q.lo[1]>>c&1){em[i]=236;G.loS[bg][i]=q.lo[0];}}}}}}
+function opOBJ(s,sps,H,inf){const ob=G.ob,bb=G.obB,oc=G.obC,os=G.obS,oe=G.obE,V=s.V,D=TC[4].d,eL=G.eL,aL=G.aL;ob.fill(0);if(G.hasLo)G.obL.fill(0);bb.fill(0);os.fill(0);oe.fill(0);
  for(let k=sps.length-1;k>=0;k--){const sp=sps[k],st=G.standIdx[sp.i];for(let y=0;y<sp.h;y++){const Y=sp.y+y;if(Y<0||Y>=H)continue;const py=sp.vf?sp.h-1-y:y;
   for(let x=0;x<sp.w;x++){const X=sp.x+x;if(X<0||X>=256)continue;const px=sp.hf?sp.w-1-x:x,wa=objWA(sp,px>>3,py>>3),t=(py&7)*8+(px&7),c=D[tcGet(V,wa,4)+t];
-   if(c){const i=Y*256+X,q=inf?inf(s,wa,4):null,ci=128+sp.pal*16+c;ob[i]=sp.prio+1;oc[i]=ci;os[i]=st;bb[i]=2+(q?q.b+(q.hm?q.hm[t]:0):0);oe[i]=q?(q.gm?q.gm[t]:q.g?eL[ci]:q.f&16?0:aL[ci]):aL[ci];}}}}}
+   if(c){const i=Y*256+X,q=inf?inf(s,wa,4):null,ci=128+sp.pal*16+c;ob[i]=sp.prio+1;oc[i]=ci;os[i]=st;bb[i]=2+(q?q.b+(q.hm?q.hm[t]:0):0);oe[i]=q?(q.gm?q.gm[t]:q.g?eL[ci]:q.f&16?0:aL[ci]):aL[ci];if(q&&q.lo&&q.lo[1]>>c&1){oe[i]=236;G.obL[i]=q.lo[0];}else if(G.hasLo)G.obL[i]=0;}}}}}
 // Layers drawn flat on top in 3D (menus, text boxes, HUD). Auto: BG3 in mode 1, where nearly every game puts text.
 // Which rows, and which stretch of them, are a real text box (mostly filled in). Loose text and HUD numbers only keep their own
 // pixels flat, so the scene around them stays lit and in 3D.
@@ -1754,7 +1761,7 @@ function paintSpriteCards(s,H,inf){const V=s.V,D=TC[4].d,cgl=G.cgl,WL=G.wl,VL=G.
    c=D[tcGet(V,objWA(sp,px>>3,py>>3),4)+(py&7)*8+(px&7)];if(!c)continue;const on=X>=0&&X<256&&Y>=0&&Y<H,i=Y*256+X;
    const ci=128+sp.pal*16+c,top=on?WL[code[i]]:4;let col=cgl[ci];
    if(top!==4){if(top>=0&&VL.mask>>top&1&&VWL[underVeil(VL,code[i],i)]===4)col=s.R[0x2D]&16?hazeMix(s.R[0x31],cgl[G.cg[top][i]],col):cgl[G.cg[top][i]];else{hidden++;continue;}}
-   let e=on&&obC[i]===ci?oe[i]:0;if(e&1&&cold>>sp.pal&1)e=0;cardPx(card,(card.ay+Y-y0)*512+card.ax+X-x0,col,e);shown++;if(Y+1>low)low=Y+1;}}}
+   let e=on&&obC[i]===ci?oe[i]:0;if(e&&G.hasLo&&G.obL[i])card.lo=G.obL[i];if(e&1&&cold>>sp.pal&1)e=0;cardPx(card,(card.ay+Y-y0)*512+card.ax+X-x0,col,e);shown++;if(Y+1>low)low=Y+1;}}}
   if(!shown)continue;
   // feet = the lowest solid pixel, so empty rows under a sprite don't push it off its own shadow
   card.px=shown;card.ft=Math.min(y1,Math.max(y0+4,low));Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1,shadow:hidden<shown?1:0,hidden:hidden/(shown+hidden),parts:grp.length>1?cardParts(grp):null});cardDone(card,true);if(inf&&rtOn()&&G.on&&grp.some(sp=>inf(s,objWA(sp,0,sp.h>>4),4)?.sh===1))card.rd=roundOf(card);}}
@@ -1765,7 +1772,7 @@ function standProps(s,H,nat,inf){const vis=G.vis,cgl=G.cgl,stack=[];vis.fill(0);
    while(stack.length){const i=stack.pop(),x=i&255,y=i>>8;pts.push(i);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
     for(let dy=-3;dy<=3;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-3;dx<=3;dx++){const xx=x+dx;if(xx<0||xx>255)continue;const j=yy*256+xx;if(!vis[j]&&st[j]&1&&op[j]){vis[j]=1;stack.push(j);}}}}
    const w=x1-x0+1,h=y1-y0+1;if(pts.length<12||w>160||h>160)continue;const card=cardAlloc(w,h);if(!card)continue;
-   for(const i of pts){G.pm[i]|=1<<bg;const x=i&255,y=i>>8,front=G.wl[G.code[i]]===bg;cardPx(card,(card.ay+y-y0)*512+card.ax+x-x0,front?nat(i):cgl[G.cg[bg][i]],G.eS[bg][i]);}
+   for(const i of pts){G.pm[i]|=1<<bg;const x=i&255,y=i>>8,front=G.wl[G.code[i]]===bg;if(G.hasLo&&G.loS[bg][i]&&G.eS[bg][i])card.lo=G.loS[bg][i];cardPx(card,(card.ay+y-y0)*512+card.ax+x-x0,front?nat(i):cgl[G.cg[bg][i]],G.eS[bg][i]);}
    Object.assign(card,{box:{x:x0,y:y0,w,h},fx:x0+w/2,fy:y1+1,ft:y1+1,shadow:1});cardDone(card);if(rtOn()&&G.on&&round(pts))card.rd=roundOf(card);}}}
 const backX=new Uint8Array(256);
 const LAYDEF={h:0,off:0,raw:0};   // per console layer: extra height, hidden, unlit
@@ -1787,7 +1794,7 @@ function compose3D(){G.W=256;const s=snap(),H=G.H=logical.h,vw=M._s9x_vw(),vh=M.
  const side=game.profile.depth.style==='side',src=new Uint16Array(H8().buffer,P.video,vw*vh),px=new Uint32Array(G.rgba.buffer),ov32=new Uint32Array(G.ovl.buffer),ord=orderFor(s),fx=anyFx()||rt?infoAt:null,k=G.hk=S.depth/100*(1-G.flatK),hd=(S.stand||!G.on)&&!!ord&&!side,RS6=side?11:6;
  const nat=i=>LUT[src[(i>>8)*ys*vw+(i&255)*xs]]&0x00ffffff;
  tcSync(s.V);
- const cgl=G.cgl,rec=(game.profile.colors||[]).length>0;for(let i=0;i<256;i++){const c=s.C[i];cgl[i]=(rec?LUT[(c&31)<<11|(c>>5&31)<<6|c>>10&31]:rgba32(c))&0x00ffffff;}G.groups=[];G.held=0;
+ const cgl=G.cgl,rec=(game.profile.colors||[]).length>0;for(let i=0;i<256;i++){const c=s.C[i];cgl[i]=(rec?LUT[(c&31)<<11|(c>>5&31)<<6|c>>10&31]:rgba32(c))&0x00ffffff;}G.groups=[];G.held=0;G.hasLo=false;for(const _ in game.profile.depth.lamp){G.hasLo=true;break;}if(!G.hasLo)G.lo.fill(0);
  const ovm=ord?overlayMask(s):0,sps=sprites(s),L4=layOf(4),obj=s.R[0x2C]&16;G.cards=[];G.glows=[];G.glowSeen.clear();G.pack={x:0,y:0,rh:0};G.standIdx.fill(0);
  const R=game.profile.rt,ma=RT.m?RT.m.amb:[.4,.4,.4],auto=rt&&R.find?Math.max(0,Math.min(1,Math.max((RT.dark-.2)/.3,(.40-(ma[0]*.3+ma[1]*.59+ma[2]*.11))/.18))):0;glowLUTs(cgl,auto||(fx&&!rt?1:0));
  let hid=0;const lh=[0,1,2,3,4].map(b=>{const l=layOf(b);if(l.off)hid|=1<<b;return l.h*4;}),raw=[0,1,2,3,4].map(b=>layOf(b).raw?128:0);
@@ -1820,8 +1827,9 @@ function compose3D(){G.W=256;const s=snap(),H=G.H=logical.h,vw=M._s9x_vw(),vh=M.
     else if(dec&&!gone&&pm)hole[i]=1;else{if(gone)col=cgl[0];else if(dec)backX[nb++]=x;else bk=nv;un=255;}
     if(win>=0){un=raw[win];if(win===4)em=G.obE[i];else{const f=fx?G.fS[win][i]:0;if(f){mt=f&2?200:(f>>5)*18;kk=(f&28)===24?40:(f&28)===20?72:f&12;if(kk){walls=1;G.bo[i]=G.bgB[win][i];}
         if(xr){const t=f&2?0xffb040:kk&4?0x4060ff:kk&8?0xff60c0:f&1?0x40d060:0;if(t)col=(col>>1&0x7f7f7f)+(t>>1&0x7f7f7f);}}
-      em=fx?G.eS[win][i]:0;if(em>24&&kk&4)un=un||64;if(!em&&auto&&!(f&16))em=aL[G.cg[win][i]];if(xr&&em>24)col=(col>>1&0x7f7f7f)+0x187878;if(xr&&fx&&G.bgB[win][i]&&!f)col=(col>>1&0x7f7f7f)+0x606020;}}}
+      em=fx?G.eS[win][i]:0;if(em>24&&kk&4&&!(G.hasLo&&G.loS[win][i]))un=un||64;if(!em&&auto&&!(f&16))em=aL[G.cg[win][i]];if(xr&&em>24)col=(col>>1&0x7f7f7f)+0x187878;if(xr&&fx&&G.bgB[win][i]&&!f)col=(col>>1&0x7f7f7f)+0x606020;}}}
    if(h4>255)h4=255;else if(h4<0)h4=0;G.h[i]=h4*k/4;px[i]=(col|h4<<24)>>>0;ov32[i]=ovp?(nv|0xff000000)>>>0:0;if(ovp)any=true;kd[i]=win>=0&&win<4&&(em>40||fx&&!rt&&aL[G.cg[win][i]]>40)?kk|16:kk;
+   if(G.hasLo)G.lo[i]=em<200||win<0?0:win===4?G.obL[i]:G.loS[win][i];
    if(rt){const j=i*4;ex[j]=em;ex[j+1]=mt;ex[j+2]=un;ex[j+3]=0;}
    else{aux[i*2]=0;aux[i*2+1]=mt===200&&S.waterFx?255:0;}}
   // Behind a character with only the empty backdrop below: use the backdrop's color on that row, so skies that shade downward stay smooth.
@@ -2004,7 +2012,7 @@ const MOODS={
  cozy:{n:'Cozy indoors',i:'🕯️',amb:[.24,.18,.13],sky:[.18,.13,.10],key:[.55,.42,.28],az:250,el:46,go:2,beam:.25,dust:.4,lamp:1.4},
  spooky:{n:'Haunted',i:'👻',amb:[.045,.03,.075],sky:[.04,.025,.07],key:[.20,.38,.20],az:310,el:30,go:4,beam:.5,dust:.6,lamp:1.4},
  neon:{n:'Neon night',i:'🌃',amb:[.08,.04,.13],sky:[.07,.035,.14],key:[.55,.13,.52],az:150,el:36,go:0,beam:.15,dust:.2,lamp:1.6}};
-const RTDEF={mood:'auto',wallH:0,lean:70,find:true,lantern:false,lights:[],set:{},places:[]};
+const RTDEF={mood:'auto',wallH:0,lean:70,find:true,lantern:false,lights:[],objs:{},set:{},places:[]};
 // The mood in charge right now: the place you're standing in if it has its own, otherwise the whole game's.
 const PLC={cur:null,ids:new WeakMap()};
 const moodSrc=()=>PLC.cur||game.profile.rt;
@@ -2249,26 +2257,26 @@ function rtSize(w,h){if(RT.sw===w&&RT.sh===h)return;const gl=G.gl;if(RT.sc){for(
  sc.b=[4,8,16].map(d=>{const bw=Math.max(2,w/d|0),bh=Math.max(2,h/d|0),t=rtTex(bw,bh,RT.f16,true),u=rtTex(bw,bh,RT.f16,true);return{w:bw,h:bh,t,u,f:rtFb(t),g:rtFb(u)};});gl.bindFramebuffer(gl.FRAMEBUFFER,null);RT.sw=w;RT.sh=h;}
 
 /* ---------- finding the lights: glowing pixels are gathered into lamps ---------- */
-const airS=new Float32Array(36*34),airB=new Uint8Array(36*34),cellE=new Float32Array(36*34*8),cellF=new Uint8Array(36*34*2);
-function rtLights(m){const W=G.W,H=G.H,ex=G.ex,px=G.rgba,cam=RT.cam,ox=cam.h&7,oy=cam.v&7,cw=36,c=cellE,f2=cellF;c.fill(0);f2.fill(0);airS.fill(0);RT.co=[ox,oy];let any=false,odd=false,sum=0,cnt=0,hm=0;
+const cellO=new Uint8Array(36*34);const airS=new Float32Array(36*34),airB=new Uint8Array(36*34),cellE=new Float32Array(36*34*8),cellF=new Uint8Array(36*34*2);
+function rtLights(m){const W=G.W,H=G.H,ex=G.ex,px=G.rgba,cam=RT.cam,ox=cam.h&7,oy=cam.v&7,cw=36,c=cellE,f2=cellF;c.fill(0);f2.fill(0);cellO.fill(0);airS.fill(0);RT.co=[ox,oy];let any=false,odd=false,sum=0,cnt=0,hm=0;
  // The console's own brightness dial: while a game fades to black, judge the scene by how bright it really is and let the rays fade too.
  const r0=game.sys==='snes'?snap().R[0]:15;let br=r0&128?0:(r0&15)/15;const br1=br||1;
  for(let y=0;y<H;y++){const cy=(y+oy>>3)*cw;for(let x=0;x<W;x++){const i=(y*256+x)*4,e=ex[i],z=px[i+3];if(z>hm)hm=z;
    if((x+y&3)===0&&ex[i+2]<100){const l=px[i]*.3+px[i+1]*.59+px[i+2]*.11;airS[cy+(x+ox>>3)]+=l;if(l>9*br1){sum+=l;cnt++;}}
-   if(e<10)continue;any=true;const kc=cy+(x+ox>>3),k=kc*8,q=ex[i+3],w=e/255,r=px[i]/255,g=px[i+1]/255,b=px[i+2]/255;if(e&1){odd=true;if(g<r*.64){if(f2[kc*2]<200)f2[kc*2]++;}else if(g>r*.68&&f2[kc*2+1]<200)f2[kc*2+1]++;}c[k]+=w;c[k+1]+=w*x;c[k+2]+=w*(y+(q>=64?q&63:0));c[k+3]+=w*z/4;if(q>=128)c[k+7]+=w;c[k+4]+=w*r*r;c[k+5]+=w*g*g;c[k+6]+=w*b*b;}}
+   if(e<10)continue;any=true;const kc=cy+(x+ox>>3),lo=G.hasLo?G.lo[y*256+x]:0,k=kc*8,q=ex[i+3],w=e/255,r=px[i]/255,g=px[i+1]/255,b=px[i+2]/255;if(lo)cellO[kc]=lo;if(e&1){odd=true;if(g<r*.64){if(f2[kc*2]<200)f2[kc*2]++;}else if(g>r*.68&&f2[kc*2+1]<200)f2[kc*2+1]++;}c[k]+=w;c[k+1]+=w*x;c[k+2]+=w*(y+(q>=64?q&63:0));c[k+3]+=w*z/4;if(q>=128)c[k+7]+=w;c[k+4]+=w*r*r;c[k+5]+=w*g*g;c[k+6]+=w*b*b;}}
  // Something with flame colors is only a flame if orange and yellow meet in it. Gold, wood and flowers fail that test and stay ordinary.
  if(odd)for(let cy=0;cy<34;cy++)for(let cx=0;cx<cw;cx++){const kc=cy*cw+cx;if(!f2[kc*2]&&!f2[kc*2+1])continue;let o=0,l=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=cx+i,b=cy+j;if(a<0||b<0||a>=cw||b>=34)continue;o+=f2[(b*cw+a)*2];l+=f2[(b*cw+a)*2+1];}
   if(o>=5&&l>=5&&o<l*7&&l<o*7)continue;c.fill(0,kc*8,kc*8+8);for(let y=Math.max(0,cy*8-oy);y<Math.min(H,cy*8-oy+8);y++)for(let x=Math.max(0,cx*8-ox);x<Math.min(W,cx*8-ox+8);x++){const i=(y*256+x)*4;if(ex[i]&1)ex[i]=0;}}
  for(let y=0;y<34;y++)for(let x=0;x<cw;x++){let s=0,w=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=x+i,b=y+j;if(a<0||b<0||a>=cw||b>=34)continue;const q=(i?1:2)*(j?1:2);s+=airS[b*cw+a]*q;w+=q;}const t=Math.max(0,Math.min(1,(s/w/4080-.03)/.2));airB[y*cw+x]=t*t*(3-2*t)*255;}
  // how dark the scene is, eased over a couple of seconds, so caves and night scenes settle into deeper shadow on their own
  if(!br&&cnt>W*H*.01)br=1;RT.br=br;const av=cnt>W*H*.006?sum/cnt/br1:90,dk=br<.12?RT.dark:Math.max(0,Math.min(1,(80-av)/42));RT.dark=RT.reset?dk:RT.dark+(dk-RT.dark)*.015;RT.hm=Math.max(6,hm/4*RT.hs+2);
- const out=[],t=RT.t;if(any)for(let k=0;k<c.length;k+=8){const n=c[k];if(n<1.2)continue;const wl=c[k+7]>n*.5;out.push({x:c[k+1]/n,y:c[k+2]/n,wl,z:c[k+3]/n*RT.hs+(wl?0:4.5),r:c[k+4]/n,g:c[k+5]/n,b:c[k+6]/n,n});}
- for(const d of G.cards){if(!d.em)continue;out.push({x:(d.box?d.box.x+d.ex:d.fx),y:d.fy-2,z:(d.g4||0)/4*RT.hs+Math.max(3,(d.ft&&d.box?d.ft-d.box.y:d.h)-d.ey),r:d.er,g:d.eg,b:d.eb,n:d.em,sp:1});}
+ const out=[],t=RT.t;if(any)for(let k=0;k<c.length;k+=8){const n=c[k];if(n<1.2)continue;const wl=c[k+7]>n*.5;out.push({x:c[k+1]/n,y:c[k+2]/n,wl,z:c[k+3]/n*RT.hs+(wl?0:4.5),r:c[k+4]/n,g:c[k+5]/n,b:c[k+6]/n,n,ob:cellO[k>>3]});}
+ for(const d of G.cards){if(!d.em)continue;out.push({x:(d.box?d.box.x+d.ex:d.fx),y:d.fy-2,z:(d.g4||0)/4*RT.hs+Math.max(3,(d.ft&&d.box?d.ft-d.box.y:d.h)-d.ey),r:d.er,g:d.eg,b:d.eb,n:d.em,sp:1,ob:d.lo||0,py:d.box?d.box.y+d.ey:d.fy-4});}
  out.sort((a,b)=>b.n-a.n);const L=[];
- for(const a of out){const j=L.find(q=>!q.sp&&!a.sp&&Math.abs(q.x-a.x)<11&&Math.abs(q.y-a.y)<11&&Math.abs(q.z-a.z)<13);if(j){const w=a.n/(j.n+a.n);for(const k of['x','y','z','r','g','b'])j[k]+=(a[k]-j[k])*w;j.n+=a.n;}else L.push({...a});}
- const R=[];for(const q of studioLights())R.push(q);
- const pw=a=>Math.min(1.5,Math.sqrt(a.n/24)),tot=L.reduce((q,a)=>q+pw(a),0),sh=tot>5?Math.pow(5/tot,.6):1;
- for(const a of L){const p=pw(a)*m.lamp*sh,mx=Math.max(a.r,a.g,a.b,.05),warm=a.r>a.b*1.8?1:.25,s=a.x*.7+a.y*1.3,fl=1+warm*(.09*Math.sin(t*9.1+s)*Math.sin(t*5.3+s*.7)+.05*Math.sin(t*23+s));
+ for(const a of out){const j=L.find(q=>!q.sp&&!a.sp&&(q.ob||0)===(a.ob||0)&&a.ob&&Math.hypot(q.x-a.x,q.y-a.y)<17||!q.sp&&!a.sp&&!q.ob&&!a.ob&&Math.abs(q.x-a.x)<11&&Math.abs(q.y-a.y)<11&&Math.abs(q.z-a.z)<13);if(j){const w=a.n/(j.n+a.n);for(const k of['x','y','z','r','g','b'])j[k]+=(a[k]-j[k])*w;j.n+=a.n;}else L.push({...a});}
+ const R=objLights(L,m);for(const q of studioLights())if(!q.free||!OBL.list.some(o=>Math.hypot(o.x-q.free.x,o.y-q.free.y)<15))R.push(q);   // a hung lamp gives way to the torch it was hung on
+ const pw=a=>Math.min(1.5,Math.sqrt(a.n/24)),tot=L.reduce((q,a)=>q+(a.ob?0:pw(a)),0),sh=tot>5?Math.pow(5/tot,.6):1;
+ for(const a of L){if(a.ob)continue;const p=pw(a)*m.lamp*sh,mx=Math.max(a.r,a.g,a.b,.05),warm=a.r>a.b*1.8?1:.25,s=a.x*.7+a.y*1.3,fl=1+warm*(.09*Math.sin(t*9.1+s)*Math.sin(t*5.3+s*.7)+.05*Math.sin(t*23+s));
   // pull the color toward the lamp's own hue so firelight reads warm and stained glass throws its colors
   const k=1/mx,cr=[a.r*k,a.g*k,a.b*k].map(v=>Math.pow(v,1.15));if(warm>.9){cr[0]=1;cr[1]=.36+.16*cr[1];cr[2]=.07+.1*cr[2];}
   R.push({x:a.x,y:a.y+(a.sp?0:a.wl?5:2.5),z:a.z,rad:9+7*p,range:46+58*p,c:cr.map(v=>v*p*2.6*fl)});}
@@ -2317,7 +2325,7 @@ function rtCast(){const L=[];for(const c of G.cards){if(!c.shadow||!c.box)contin
 // After any change to the lighting or the scene's paint, forget old light quickly so the picture answers right away.
 function rtSig(m){let k=G.fxv|0;if(paused)for(let i=0;i<RT.n*4;i++)k=Math.imul(k,31)+Math.round(RT.la[i])|0;const q=k+JSON.stringify(m,(a,v)=>typeof v==='number'?Math.round(v*40):v);if(q!==RT.sig){RT.sig=q;RT.fast=6;}}
 function rtDraw(){rtInit();const gl=G.gl,c=$('#gl'),r=c.getBoundingClientRect(),zz=G.on?1:PZ.z||1,cap=RT.q>1?2:1.5,dpr=Math.min(cap,devicePixelRatio||1),w=Math.max(1,Math.round(r.width/zz*dpr)),h=Math.max(1,Math.round(r.height/zz*dpr));
- if(c.width!==w||c.height!==h){c.width=w;c.height=h;}RT.t=performance.now()/1000;RT.hs=Math.max(.5,S.depth/100);const m=stormLight(RT.m=moodEase(moodNow())),side=game.profile.depth.style==='side';
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h;}RT.t=performance.now()/1000;RT.hs=Math.max(.5,S.depth/100);const m=stormLight(torchMood(RT.m=moodEase(moodNow()))),side=game.profile.depth.style==='side';
  rtTrace(m,RT.q<2&&(RT.f&1)===1&&!paused);rtSize(w,h);
  G.ax=S.aspect==='pixel'||game.sys!=='snes'?1:(4/3)/(256/G.H);G.side=side;
  let tilt=0,yaw=0,lev=1,V;
@@ -2332,7 +2340,7 @@ function rtDraw(){rtInit();const gl=G.gl,c=$('#gl'),r=c.getBoundingClientRect(),
  if(G.on)rtRound(m,K);const cl=G.on?G.cards.filter(q=>!q.rd):G.cards,n=cl.length;if(n){const d=G.cardData;cl.forEach((q,i)=>d.set([q.fx,q.fy,q.z,3+(q.lift||0),q.w,q.h,q.ax,q.ay],i*8));rtUse(RT.pC);rtCommon(m);gl.bindVertexArray(G.vao4);gl.bindBuffer(gl.ARRAY_BUFFER,G.cardBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,d.subarray(0,n*8));
   rtBind(0,'uC',G.texA);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u3('uR',G.R);u3('uU',G.U);u3('uFw',G.F);u1('uAx',G.ax);u1('uEm',1.15);u1('uK',K);u1('uLift',G.on?1:0);if(!G.on)gl.disable(gl.DEPTH_TEST);gl.drawArraysInstanced(gl.TRIANGLES,0,6,n);gl.enable(gl.DEPTH_TEST);}
  const beam=m.beam*RT.br,dust=m.dust*RT.br;if(beam>.01||dust>.01){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.bindVertexArray(RT.vao);
-  if(beam>.01){const N=G.on?6:3;rtUse(RT.pR);rtCommon(m);rtBind(0,'uAr',RT.texA);u2('uCo',RT.co[0],RT.co[1]);rtBind(1,'uE',RT.texE);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u1('uAx',G.ax);u1('uZ0',4);u1('uDz',30/N);u3('uSunC',m.key);u1('uBeam',beam*.62/N*lev);u1('uFog',beam*.13/N*lev);u1('uK',K);gl.drawArraysInstanced(gl.TRIANGLES,0,6,N);}
+  if(beam>.01){const N=G.on?6:3;rtUse(RT.pR);rtCommon(m);rtBind(0,'uAr',RT.texA);u2('uCo',RT.co[0],RT.co[1]);rtBind(1,'uE',RT.texE);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u1('uAx',G.ax);u1('uZ0',4);u1('uDz',30/N);u3('uSunC',m.key);u1('uBeam',beam*(m.ray??1)*.62/N*lev);u1('uFog',beam*.13/N*lev);u1('uK',K);gl.drawArraysInstanced(gl.TRIANGLES,0,6,N);}
   if(dust>.01){rtUse(RT.pD);rtCommon(m);rtBind(0,'uAr',RT.texA);u2('uCo',RT.co[0],RT.co[1]);rtBind(1,'uE',RT.texE);rtBind(2,'uL',RT.F.a);rtBind(3,'uD',RT.F.b);gl.uniformMatrix4fv(RT.u.uM,false,G.M);u1('uAx',G.ax);u1('uPs',Math.max(1.6,h/G.H*1.05));u3('uSunC',m.key);u1('uDust',Math.min(1,dust)*1.1);u1('uK',K);gl.drawArrays(gl.POINTS,0,Math.round(70+170*Math.min(1,dust)));}
   gl.disable(gl.BLEND);gl.depthMask(true);}
  if(sc.ms){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,sc.ms);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,sc.f);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);}
@@ -3434,7 +3442,7 @@ const SHAPES={round:['🏺','Round','Pots, barrels, pillars, tree trunks: spun i
 const sdep=()=>game.profile.depth,srt=()=>game.profile.rt;
 const stuSnap=()=>JSON.stringify({d:sdep(),r:srt()});
 function stuPush(){STU.undo.push(stuSnap());if(STU.undo.length>40)STU.undo.shift();STU.redo=[];stuBtns();}
-function stuBack(from,to){const u=from.pop();if(!u)return;to.push(stuSnap());const o=JSON.parse(u);Object.assign(sdep(),o.d);Object.assign(srt(),o.r);STU.live.clear();PLC.cur=null;placeScan();saveProfile();renderStudio();}
+function stuBack(from,to){const u=from.pop();if(!u)return;to.push(stuSnap());const o=JSON.parse(u);Object.assign(sdep(),o.d);Object.assign(srt(),o.r);STU.live.clear();STU.ob=0;STU.lamp=-1;fxDirty();draw();lampScan();PLC.cur=null;placeScan();saveProfile();renderStudio();}
 function stuBtns(){$('#stuUndo').disabled=!STU.undo.length;$('#stuRedo').disabled=!STU.redo.length;}
 $('#stuUndo').onclick=()=>stuBack(STU.undo,STU.redo);$('#stuRedo').onclick=()=>stuBack(STU.redo,STU.undo);
 function studioOpen(tab){if(!game){toast('Start a game first');return;}if(!stageOn()){toast(game.sys==='gba'?'The Light studio works with SNES and Game Boy games':'This core doesn’t share its video memory, so the studio can’t see the scene',4000);return;}
@@ -3646,24 +3654,43 @@ function lampScan(){const L=srt().lights;if(!L.length)return;const g=sceneGrid()
 function lampPos(q){const v=STU.live.get(q);if(!v)return null;const w=RT.wrap||1024,f=d=>((d%w)+w*1.5)%w-w/2;return{x:f(v.x-RT.cam.h-G.W/2)+G.W/2,y:f(v.y-RT.cam.v-G.H/2)+G.H/2};}
 // Your own character, for the lantern: the one you've locked on to, or whoever is nearest the middle of the screen.
 function heroAt(){if(WK.player)return{x:WK.player.x,y:WK.player.y+8};let b=null,bd=1e9;for(const c of G.cards){if(c.w<8||c.w>48||c.h<12||c.h>64||c.em>c.w*c.h*.12)continue;const f=c.ft||c.fy,d=Math.hypot(c.fx-G.W/2,(f-c.h/2-G.H/2)*1.1);if(d<bd){bd=d;b=c;}}return b&&bd<90?{x:b.fx,y:b.ft||b.fy}:null;}
-function studioLights(){const r=srt(),o=[],t=RT.t;if(RT.reset)STU.live.clear();STU.scan++;if(STU.scan%15===7&&!paused)learnFloor();if(r.lights.length&&(RT.reset||STU.scan%6===0))lampScan();if(r.places.length?RT.reset||STU.scan%12===5:PLC.cur)placeScan();
+function studioLights(){const r=srt(),o=[],t=RT.t;if(RT.reset)STU.live.clear();STU.scan++;if(STU.scan%15===7&&!paused)learnFloor();if(STU.scan%45===22&&!paused&&G.hasLo)lampSeek();if(r.lights.length&&(RT.reset||STU.scan%6===0))lampScan();if(r.places.length?RT.reset||STU.scan%12===5:PLC.cur)placeScan();
  if(r.lantern){const p=heroAt();if(p){if(!STU.lan||Math.hypot(STU.lan.x-p.x,STU.lan.y-p.y)>40)STU.lan={...p};STU.lan.x+=(p.x-STU.lan.x)*.5;STU.lan.y+=(p.y-STU.lan.y)*.5;const f=1+.06*Math.sin(t*11)*Math.sin(t*4.7);o.push({x:STU.lan.x+5,y:STU.lan.y+3,z:15,rad:17,range:118,c:[3.1*f,2.05*f,1.0*f]});}}
- for(const q of r.lights){const p=lampPos(q);if(!p||p.x<-110||p.y<-110||p.x>G.W+110||p.y>G.H+110)continue;const c=hex2rgb(q.c)||[255,190,110],f=q.f==='flame'?1+.10*Math.sin(t*9.3+p.x)*Math.sin(t*5.1+p.y)+.05*Math.sin(t*21+p.x):q.f==='pulse'?.72+.28*Math.sin(t*2.2+p.x):1,k=q.p/100*3*f;
-  const gx=Math.max(0,Math.min(G.W-1,p.x|0)),gy=Math.max(0,Math.min(G.H-1,p.y|0));const ga=G.ex[(gy*256+gx)*4+3],wl=ga>=128;o.push({x:p.x,y:p.y+(ga>=64?ga&63:0)+(wl?3+q.z*.2:0),z:G.rgba[(gy*256+gx)*4+3]/4*RT.hs+(wl?0:q.z),rad:7+q.s*.13,range:q.s*1.7+20,c:c.map(v=>Math.pow(v/255,1.6)*k)});}
+ for(const q of r.lights){const p=lampPos(q);if(!p||p.x<-110||p.y<-110||p.x>G.W+110||p.y>G.H+110)continue;const c=hex2rgb(q.c)||[255,190,110],[f,jx,jy]=flick(q.f,t,(q.a?.[0]?.h||0)%97),k=q.p/100*3.6*f;
+  const gx=Math.max(0,Math.min(G.W-1,p.x|0)),gy=Math.max(0,Math.min(G.H-1,p.y|0));const ga=G.ex[(gy*256+gx)*4+3],wl=ga>=128;o.push({free:p,x:p.x+jx,y:jy+p.y+(ga>=64?ga&63:0)+(wl?3+q.z*.2:0),z:G.rgba[(gy*256+gx)*4+3]/4*RT.hs+(wl?0:q.z),rad:8+q.s*.21,range:q.s*1.9+30,c:c.map(v=>Math.pow(v/255,1.6)*k)});}
  return o;}
 const LCOL=['#ffb060','#fff2d0','#9fc8ff','#7dff9a','#c98bff','#ff6a5a'];
-function lampDown(e){const pt=toSnes(e),L=srt().lights;let near=-1,bd=16;L.forEach((q,i)=>{const p=lampPos(q);if(!p)return;const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<bd){bd=d;near=i;}});
- stuPush();if(near<0){if(L.length>=60){toast('That’s the most lamps one game can have.');STU.undo.pop();return;}const l=L[STU.lamp];L.push({x:pt.x,y:pt.y,z:l?l.z:14,c:l?l.c:LCOL[0],p:l?l.p:100,s:l?l.s:60,f:l?l.f:'flame',a:[]});near=L.length-1;}
+function lampDown(e){const pt=toSnes(e),L=srt().lights;let near=-1,bd=15,ob=0;
+ for(const q of OBL.list){const d=Math.hypot(q.x-pt.x,q.y-pt.y);if(d<bd){bd=d;ob=q.id;}}
+ L.forEach((q,i)=>{const p=lampPos(q);if(!p||OBL.list.some(o=>Math.hypot(o.x-p.x,o.y-p.y)<15))return;const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<bd){bd=d;near=i;ob=0;}});
+ if(ob){STU.ob=ob;STU.lamp=-1;renderLamps();lampPins();return;}
+ stuPush();
+ if(near<0&&STU.every!==false&&snesOn()){const id=lampEvery(pt.x,pt.y,STU.ob?objLamps()[STU.ob]:null);if(id){STU.ob=id;STU.lamp=-1;saveProfile();lampShow();return;}toast('That looks like floor or plain wall, so nothing was lit. Tap a torch, lamp, crystal or window, or pick “Just this spot”.',4500);STU.undo.pop();stuBtns();return;}
+ STU.ob=0;if(near<0){if(L.length>=60){toast('That’s the most lamps one game can have.');STU.undo.pop();return;}const l=L[STU.lamp];L.push({x:pt.x,y:pt.y,z:l?l.z:14,c:l?l.c:LCOL[0],p:l?l.p:100,s:l?l.s:60,f:l?l.f:'flame',a:[]});near=L.length-1;}
  STU.lamp=near;const q=L[near];q.x=pt.x;q.y=pt.y;STU.live.set(q,{x:pt.x+RT.cam.h,y:pt.y+RT.cam.v});STU.drag={id:e.pointerId};renderLamps();lampPins();}
+// After a change to which objects burn: redraw, so the count and the pins are right.
+function lampShow(){draw();renderLamps();lampPins();const n=OBL.list.filter(o=>o.id===STU.ob).length;if(n)toast(n>1?`Lit ${n} of these on this screen, and every other one in the game.`:'Lit. Every other one in the game will light up too.',3500);}
 function lampMove(e){const pt=toSnes(e),q=srt().lights[STU.lamp];if(!q)return;q.x=pt.x;q.y=pt.y;STU.live.set(q,{x:pt.x+RT.cam.h,y:pt.y+RT.cam.v});lampPins();}
-function lampPins(){const box=$('#stuPins');box.innerHTML='';if(!STU.on||STU.tab!=='lamps'||STU.play)return;srt().lights.forEach((q,i)=>{const p=lampPos(q);if(!p||p.x<0||p.y<0||p.x>=G.W||p.y>=G.H)return;const c=toCss(p.x,p.y),d=document.createElement('i');d.className='pin'+(i===STU.lamp?' on':'');d.style.cssText=`left:${c.left}px;top:${c.top}px;background:${esc(q.c)}`;box.appendChild(d);});}
-function renderLamps(){const r=srt(),q=r.lights[STU.lamp];$('#stuLan').checked=!!r.lantern;$('#stuFind').checked=!!r.find;$('#lampBox').hidden=!q;$('#lampCount').textContent=r.lights.length?`${r.lights.length} lamp${r.lights.length>1?'s':''} in this game. Tap one to change it, drag to move it.`:'Tap the picture to hang a lamp. It stays with that spot in the game.';
- if(!q)return;$('#lampCol').innerHTML='';for(const c of LCOL){const b=document.createElement('button');b.className='sw'+(q.c===c?' on':'');b.style.background=c;b.setAttribute('aria-label','Lamp color '+c);b.onclick=()=>{q.c=c;saveProfile();renderLamps();lampPins();};$('#lampCol').appendChild(b);}
- $('#lampPick').value=q.c;$('#lampS').value=q.s;$('#lampP').value=q.p;$('#lampZ').value=q.z;$('#lampF').value=q.f;}
-for(const[id,k]of[['#lampS','s'],['#lampP','p'],['#lampZ','z']]){$(id).oninput=e=>{const q=srt().lights[STU.lamp];if(q)q[k]=+e.target.value;};$(id).onchange=()=>saveProfile();}
-$('#lampPick').oninput=e=>{const q=srt().lights[STU.lamp];if(q){q.c=e.target.value;lampPins();}};$('#lampPick').onchange=()=>{saveProfile();renderLamps();};
-$('#lampF').onchange=e=>{const q=srt().lights[STU.lamp];if(q){q.f=e.target.value;saveProfile();}};
-$('#lampDel').onclick=()=>{const q=srt().lights[STU.lamp];if(!q)return;stuPush();srt().lights.splice(STU.lamp,1);STU.live.delete(q);STU.lamp=-1;saveProfile();renderLamps();lampPins();};
+function lampPins(){const box=$('#stuPins');box.innerHTML='';if(!STU.on||STU.tab!=='lamps'||STU.play)return;const pin=(x,y,on,col,cls)=>{if(x<0||y<0||x>=G.W||y>=G.H)return;const c=toCss(x,y),d=document.createElement('i');d.className='pin'+cls+(on?' on':'');d.style.cssText=`left:${c.left}px;top:${c.top}px;background:${esc(col)}`;box.appendChild(d);};
+ for(const o of OBL.list)pin(o.x,o.y,o.id===STU.ob,objLamps()[o.id]?.c||'#ffb060',' all');
+ srt().lights.forEach((q,i)=>{const p=lampPos(q);if(p&&!OBL.list.some(o=>Math.hypot(o.x-p.x,o.y-p.y)<15))pin(p.x,p.y,!STU.ob&&i===STU.lamp,q.c,'');});}
+function renderLamps(){const r=srt(),q=lampCur(),O=objLamps(),no=Object.keys(O).length,here=OBL.list.filter(o=>o.id===STU.ob).length,every=STU.every!==false&&snesOn();if(STU.ob&&!q)STU.ob=0;
+ $('#stuLan').checked=!!r.lantern;$('#stuFind').checked=!!r.find;$('#lampBox').hidden=!q;$('#lampMode').hidden=!snesOn();$('#lampAll').classList.toggle('on',every);$('#lampOne').classList.toggle('on',!every);
+ $('#lampCount').textContent=STU.ob&&q?`${here||'None'} on this screen. Changes here apply to every one in the game.`:q?'This lamp stays at one spot. Drag it to move it.':every?'Tap a torch, lamp, crystal or window. Every one like it in the game lights up.':'Tap the picture to hang a lamp. It stays with that spot in the game.';
+ const tot=[no?`${no} kind${no>1?'s':''} of object`:'',r.lights.length?`${r.lights.length} single lamp${r.lights.length>1?'s':''}`:''].filter(Boolean).join(' and ');$('#lampTot').textContent=tot?`Lit in this game: ${tot}.`:'';
+ for(const e of $$('#lampBox [data-l]'))e.hidden=e.dataset.l==='ob'?!STU.ob:!!STU.ob||!snesOn()&&e.id==='lampEvery';
+ if(!q)return;$('#lampCol').innerHTML='';for(const c of STU.ob?[null,...LCOL]:LCOL){const b=document.createElement('button');b.className=c?'sw'+(q.c===c?' on':''):'chipb'+(q.c?'':' on');if(c)b.style.background=c;else b.textContent='From the picture';b.setAttribute('aria-label',c?'Lamp color '+c:'Color from the picture');b.onclick=()=>{stuPush();q.c=c;saveProfile();renderLamps();lampPins();};$('#lampCol').appendChild(b);}
+ $('#lampPick').value=q.c||'#ffb060';$('#lampS').value=q.s;$('#lampP').value=q.p;$('#lampZ').value=q.z;$('#lampF').value=q.f;if(STU.ob){$('#lampG').value=q.g;$('#lampLook').checked=!!q.look;$('#lampLook').disabled=!q.h;}}
+for(const[id,k]of[['#lampS','s'],['#lampP','p'],['#lampZ','z']]){$(id).oninput=e=>{const q=lampCur();if(q)q[k]=+e.target.value;};$(id).onchange=()=>saveProfile();}
+$('#lampPick').oninput=e=>{const q=lampCur();if(q){q.c=e.target.value;lampPins();}};$('#lampPick').onchange=()=>{saveProfile();renderLamps();};
+$('#lampF').onchange=e=>{const q=lampCur();if(q){q.f=e.target.value;saveProfile();}};
+$('#lampG').onchange=e=>{const q=lampCur();if(q&&STU.ob){stuPush();q.g=e.target.value;fxDirty();saveProfile();}};
+$('#lampLook').onchange=e=>{const q=lampCur();if(!q||!STU.ob)return;stuPush();q.look=e.target.checked;const d=sdep().lamp;if(q.look)lampSeek();else{for(const k in d)if(d[k].a&&d[k].o===STU.ob)delete d[k];fxDirty();}saveProfile();draw();renderLamps();lampPins();};
+$('#lampAll').onclick=()=>{STU.every=true;renderLamps();};$('#lampOne').onclick=()=>{STU.every=false;STU.ob=0;renderLamps();lampPins();};
+$('#lampDup').onclick=()=>{const q=srt().lights[STU.lamp],p=q&&lampPos(q);if(!p)return;if(srt().lights.length>=60){toast('That’s the most lamps one game can have.');return;}stuPush();const n={...q,x:Math.min(G.W-6,p.x+20),y:p.y,a:[]};if(n.x-p.x<8)n.x=p.x-20;srt().lights.push(n);STU.lamp=srt().lights.length-1;STU.live.set(n,{x:n.x+RT.cam.h,y:n.y+RT.cam.v});lampAnchor(n,true);saveProfile();renderLamps();lampPins();toast('Copied. Drag it where you want it.');};
+$('#lampEvery').onclick=()=>{const q=srt().lights[STU.lamp],p=q&&lampPos(q);if(!p)return;stuPush();const id=lampEvery(p.x,p.y,{...q,c:q.c===LCOL[0]?null:q.c,s:Math.max(q.s,70)});if(!id){STU.undo.pop();stuBtns();toast('There’s no object under this lamp, only floor or wall. Drag it onto the torch first.',4000);return;}
+ STU.ob=id;STU.lamp=-1;draw();const L=srt().lights,was=L.length;srt().lights=L.filter(l=>{const a=l===q?p:lampPos(l);return l!==q&&!(a&&OBL.list.some(o=>Math.hypot(o.x-a.x,o.y-a.y)<15));});saveProfile();lampShow();};
+$('#lampDel').onclick=()=>{if(STU.ob){stuPush();lampDrop(STU.ob);STU.ob=0;saveProfile();draw();renderLamps();lampPins();return;}const q=srt().lights[STU.lamp];if(!q)return;stuPush();srt().lights.splice(STU.lamp,1);STU.live.delete(q);STU.lamp=-1;saveProfile();renderLamps();lampPins();};
 $('#stuLan').onchange=e=>{stuPush();srt().lantern=e.target.checked;saveProfile();};$('#stuFind').onchange=e=>{stuPush();srt().find=e.target.checked;saveProfile();};
 
 /* ---------- the console's own layers ---------- */
@@ -3735,6 +3762,60 @@ $('#stuAsk').onclick=async()=>{const p=scenePrompt();$('#stuPrompt').value=p;$('
 $('#stuPaste').onclick=async()=>{let t=$('#stuAns').value;if(!t.trim()){try{t=await navigator.clipboard.readText();}catch{}}if(!t.trim()){toast('Paste the AI’s answer in the box first');return;}
  try{const j=parseAIJson(t);stuPush();const n=applyScene(j);if(!n){STU.undo.pop();stuBtns();toast('That answer didn’t match any tiles in this scene.',4000);return;}saveProfile();$('#stuAns').value='';renderStudio();toast(j.summary?String(j.summary).slice(0,160):`Lit ${n} tiles`,5000);}catch(e){toast(e.message||'That answer couldn’t be read.',5000);}};
 
+/* ---------- lamps that belong to an object ----------
+   Tap one torch and every torch in the game burns. The lamp is tied to the object's own tiles, and its light comes from the pixels that
+   burn, so it follows flipped copies, moving ones and every frame of the animation. depth.lamp[tile] = {o:lamp, m:which colors burn, a:1 if found by itself} */
+const OBL={tor:0,list:[],n:0};
+const objLamps=()=>srt().objs||(srt().objs={});
+const isFlame=(r,g,b)=>r>=172&&g<=r&&b<g*.8+14&&r-b>76,isPale=(r,g,b)=>Math.min(r,g,b)>184;
+const rgb5=c=>[(c&31)*8.23,(c>>5&31)*8.23,(c>>10&31)*8.23];
+const frontIs=(i,bg,ovm)=>G.wl[G.code[i]]===bg&&!(ovm>>bg&1);
+// Gather pixels that belong together, stepping over small gaps so both flames of a double torch count as one.
+function lampFlood(on,i0,gap,box){const st=[i0],got=new Set([i0]),x0=i0&255,y0=i0>>8;while(st.length){const i=st.pop(),x=i&255,y=i>>8;for(let v=-gap;v<=gap;v++)for(let u=-gap;u<=gap;u++){const X=x+u,Y=y+v;if(X<0||Y<0||X>255||Y>=G.H||Math.abs(X-x0)>box||Math.abs(Y-y0)>box)continue;const j=Y*256+X;if(on(j)&&!got.has(j)){got.add(j);st.push(j);}}}return got;}
+// Which tiles those pixels sit in, and which of each tile's colors they are.
+function lampTiles(s,bg,pts,cnt){const b=bgInfo(s,bg),m=new Map();if(b.bpp>4)return m;for(const i of pts){const t=bgEntry(s,b,i&255,i>>8),k=keyAt(s,t.wa,b.bpp),c=pix(s.V,t.wa,b.bpp,t.px,t.py);if(!c)continue;const q=m.get(k)||{n:0,m:0};q.n++;q.m|=1<<c;m.set(k,q);}for(const[k,q]of[...m])if(q.n<3||(cnt.get(k)||0)>24)m.delete(k);return m;}
+const inkHist=(s,bg,pts)=>{const h={};for(const i of pts){const c=s.C[G.cg[bg][i]];h[c]=(h[c]||0)+1;}return h;};
+// The object under a tap: its burning part if it has flame colors, otherwise its brightest part (crystals, windows, signs).
+function lampPick(px,py){const s=snap(),ovm=overlayMask(s);px=Math.max(0,Math.min(255,px|0));py=Math.max(0,Math.min(G.H-1,py|0));
+ const c=G.cards.find(c=>c.box&&!c.bg&&px>=c.box.x-2&&px<c.box.x+c.box.w+2&&py>=c.box.y-2&&py<c.box.y+c.box.h+2);
+ if(c){const g=G.groups.find(g=>g.card===c),grp=g?g.grp.length<=4?g.grp:g.grp.filter(p=>px>=p.x&&px<p.x+p.w&&py>=p.y&&py<p.y+p.h):[];if(grp.length){const cols=new Map(),D=TC[4].d;
+   for(const sp of grp)for(let y=0;y<sp.h;y+=8)for(let x=0;x<sp.w;x+=8){const wa=objWA(sp,x>>3,y>>3),o=tcGet(s.V,wa,4),k=keyAt(s,wa,4);for(let i=0;i<64;i++){const v=D[o+i];if(v){const q=cols.get(v)||{n:0,c:rgb5(s.C[128+sp.pal*16+v]),k:new Map()};q.n++;q.k.set(k,(q.k.get(k)||0)+1);cols.set(v,q);}}}
+   const fl=[...cols].filter(([,q])=>isFlame(...q.c)||isPale(...q.c)),val=q=>Math.max(...q.c)*.6+(q.c[0]*.3+q.c[1]*.59+q.c[2]*.11)*.4,top=Math.max(...[...cols.values()].map(val)),use=fl.some(([,q])=>isFlame(...q.c))?fl:[...cols].filter(([,q])=>val(q)>=top*.8),m=new Map();
+   for(const[v,q]of use)for(const[k,n]of q.k){const t=m.get(k)||{n:0,m:0};t.n+=n;t.m|=1<<v;m.set(k,t);}return m.size?{tiles:m,spr:true}:null;}}
+ let bg=-1;for(const[u,v]of[[0,0],[-3,0],[3,0],[0,-3],[0,3],[-6,0],[6,0],[0,-6],[0,6]]){const x=px+u,y=py+v;if(x<0||y<0||x>255||y>=G.H)continue;const w=G.wl[G.code[y*256+x]];if(w>=0&&w<4&&!(ovm>>w&1)){bg=w;break;}}if(bg<0||bgInfo(s,bg).bpp>4)return null;
+ const cnt=keyCounts(bg),cg=G.cg[bg],op=G.bg[bg],R=24,kind=new Uint8Array(256);for(let i=0;i<256;i++){const q=rgb5(s.C[i]);kind[i]=isFlame(...q)?1:isPale(...q)?2:0;}
+ const lots=new Uint32Array(256);for(let i=0;i<256*G.H;i+=3)if(op[i])lots[cg[i]]++;for(let i=0;i<256;i++)if(kind[i]===1&&lots[i]*3>1700)kind[i]=0;   // a color that covers a wall is brick or gold, not fire
+ const pale=new Map();let near=-1,nd=13;for(let y=Math.max(0,py-R);y<Math.min(G.H,py+R);y++)for(let x=Math.max(0,px-R);x<Math.min(256,px+R);x++){const i=y*256+x;if(!op[i]||!frontIs(i,bg,ovm))continue;const k=kind[cg[i]];if(k===1){const d=Math.hypot(x-px,y-py);if(d<nd){nd=d;near=i;}}
+  else if(k===2){const q=pale.get(cg[i])||[0,0];q[0]++;for(const j of[i-1,i+1,i-256,i+256,i-2,i+2,i-512,i+512])if(j>=0&&j<256*G.H&&op[j]&&kind[cg[j]]===1){q[1]++;break;}pale.set(cg[i],q);}}
+ let pts;if(near>=0){const core=new Set([...pale].filter(([,q])=>q[1]>=q[0]*.45).map(([c])=>c));pts=lampFlood(i=>op[i]&&(kind[cg[i]]===1||core.has(cg[i]))&&frontIs(i,bg,ovm),near,6,22);let x0=255,y0=255,x1=0,y1=0;for(const i of pts){x0=Math.min(x0,i&255);x1=Math.max(x1,i&255);y0=Math.min(y0,i>>8);y1=Math.max(y1,i>>8);}if(x1-x0>36||y1-y0>36)near=-1;}
+ if(near<0){const o=objectAt(px,py);if(!o||o.common||!o.keys?.length)return null;const ks=new Set(o.keys),b=bgInfo(s,bg),all=[];let top=0;const val=i=>{const q=rgb5(s.C[cg[i]]);return Math.max(...q)*.6+(q[0]*.3+q[1]*.59+q[2]*.11)*.4;};
+  for(let y=Math.max(0,py-32);y<Math.min(G.H,py+32);y++)for(let x=Math.max(0,px-32);x<Math.min(256,px+32);x++){const i=y*256+x;if(op[i]&&ks.has(keyAt(s,bgEntry(s,b,x,y).wa,b.bpp))){all.push(i);top=Math.max(top,val(i));}}pts=new Set(all.filter(i=>val(i)>=top*.8));}
+ const tiles=lampTiles(s,bg,pts,cnt);return tiles.size?{tiles,bg,pts,h:inkHist(s,bg,pts),n:pts.size,flame:near>=0}:null;}
+function lampTag(tiles,o,auto){const d=sdep().lamp;let n=0;for(const[k,q]of tiles)for(const j of sibs(k)){if(auto&&d[j])continue;d[j]=auto?{o,m:q.m,a:1}:{o,m:q.m};n++;}if(n)fxDirty();return n;}
+// The same torch drawn another way (sideways, another frame of the flame) has other tiles but burns in the same colors, in the same proportions.
+function lampSeek(){const O=objLamps(),d=sdep().lamp;let made=0;if(!snesOn())return 0;const s=snap(),ovm=overlayMask(s);
+ for(const id in O){const o=O[id];if(!o.look||!o.h)continue;const tot=Object.values(o.h).reduce((a,b)=>a+b,0),need=Object.keys(o.h).filter(c=>o.h[c]>tot*.14).map(Number);if(need.length<2)continue;   // one plain color isn't enough to go by
+  for(let bg=0;bg<4;bg++){if(!G.bgOn[bg]||ovm>>bg&1||bgInfo(s,bg).bpp>4)continue;const cg=G.cg[bg],op=G.bg[bg],ok=new Uint8Array(256);let any=false;for(let i=0;i<256;i++)if(o.h[s.C[i]]){ok[i]=1;any=true;}if(!any)continue;
+   const seen=G.vis;seen.fill(0);const b=bgInfo(s,bg),cnt=keyCounts(bg),on=i=>op[i]&&ok[cg[i]]&&!seen[i]&&frontIs(i,bg,ovm);
+   for(let i=0;i<256*G.H;i++){if(!on(i))continue;const pts=lampFlood(on,i,3,26);for(const j of pts)seen[j]=1;if(pts.size<o.n*.3||pts.size>o.n*2.2)continue;const h=inkHist(s,bg,pts);if(need.some(c=>!h[c]))continue;
+    let ab=0,aa=0,bb=0;for(const c of new Set([...Object.keys(h),...Object.keys(o.h)])){const p=h[c]||0,q=o.h[c]||0;ab+=p*q;aa+=p*p;bb+=q*q;}if(ab/Math.sqrt(aa*bb)<.9)continue;
+    const t=lampTiles(s,bg,pts,cnt);for(const k of[...t.keys()])if(d[k])t.delete(k);if(t.size)made+=lampTag(t,+id,true);}}}
+ if(made)saveProfile();return made;}
+function lampMake(p,from){const O=objLamps(),id=[...Array(200).keys()].slice(1).find(i=>!O[i]);if(!id)return 0;O[id]={c:from?.c??null,p:from?.p??100,s:from?.s??90,z:from?.z??14,f:from?.f||(p.flame||p.spr?'flame':'steady'),g:'flame',look:!!p.h&&!!p.flame,h:p.h||null,n:p.n||0};lampTag(p.tiles,id,false);lampSeek();return id;}
+function lampDrop(id){const d=sdep().lamp;for(const k in d)if(d[k].o===id)delete d[k];delete objLamps()[id];fxDirty();}
+const lampMask=q=>{const o=srt().objs?.[q.o];return o?o.g==='all'?0xFFFE:q.m:0;};
+// Fire never repeats itself: slow swells, quick shivers and now and then a gust, with the light swaying a little so shadows move.
+const fn1=(x,s)=>{const i=Math.floor(x),f=x-i,h=n=>{const v=Math.sin(n*127.1+s*311.7)*43758.5453;return v-Math.floor(v);},u=f*f*(3-2*f);return h(i)*(1-u)+h(i+1)*u;};
+function flick(kind,t,s){if(kind==='pulse')return[.72+.28*Math.sin(t*2.2+s),0,0];if(kind!=='flame')return[1,0,0];const gust=Math.max(0,fn1(t*.55,s+9)-.72)*1.1;return[.80+.24*fn1(t*2.3,s)+.16*fn1(t*8.5,s+3)-gust,paused?0:(fn1(t*3.1,s+5)-.5)*2.2,paused?0:(fn1(t*2.7,s+7)-.5)*1.6];}
+function objLights(L,m){const O=srt().objs||{},out=[],t=RT.t;OBL.list=[];const hit=L.filter(a=>a.ob&&O[a.ob]),sh=hit.length>5?Math.pow(5/hit.length,.55):1;
+ for(const a of hit){const o=O[a.ob],s=a.x*.071+a.y*.133+a.ob*3.7,[f,jx,jy]=flick(o.f,a.sp?t:t,a.sp?a.ob*3.7:Math.round((a.x+RT.cam.h)/14)*1.3+Math.round((a.y+RT.cam.v)/14)*2.1),k=o.p/100*4*f*sh*(.75+.25*m.lamp);let c;
+  if(o.c){const v=hex2rgb(o.c)||[255,176,96];c=v.map(v=>Math.pow(v/255,1.6));}else{const mx=Math.max(a.r,a.g,a.b,.05);c=[a.r/mx,a.g/mx,a.b/mx].map(v=>Math.pow(v,1.3));if(a.r>a.b*1.6){c[0]=1;c[1]=.40+.16*c[1];c[2]=.09+.12*c[2];}}
+  OBL.list.push({id:a.ob,x:a.x,y:a.py??a.y});out.push({x:a.x+jx,y:a.y+(a.sp?0:a.wl?5:2.5)+jy,z:a.z+(a.wl||a.sp?0:o.z-4.5),rad:9+o.s*.21,range:44+o.s*2,c:c.map(v=>v*k)});}
+ OBL.n=out.length;return out;}
+// Real torches in view take over from the cold light that a windowless cave gets by default.
+function torchMood(m){const k=moodSrc().mood,w=k==='dungeon'?1:k==='auto'?RT.dark:0;OBL.tor+=(Math.min(1,OBL.n/2)*w-OBL.tor)*(paused?.2:.03);const t=OBL.tor;return t<.01?m:{...m,key:m.key.map(v=>v*(1-.72*t)),ray:1-.75*t};}
+const lampCur=()=>STU.ob?objLamps()[STU.ob]:srt().lights[STU.lamp];
+function lampEvery(px,py,from){const p=lampPick(px,py);if(!p)return 0;const have=[...p.tiles.keys()].map(k=>sdep().lamp[k]).find(q=>q&&!q.a);if(have&&objLamps()[have.o])return have.o;return lampMake(p,from);}
 /* ---------- editor layers: height, glow and shine painted per pixel, with a preview you can light with your finger ---------- */
 const ELAY={h:{n:'Height',max:24,vals:[0,1,2,3,4,5,6,8,10,12,16,20,24],hint:'Lighter is higher. Light and shadows follow the shape.',auto:[['puff','Round it out'],['bright','Bright parts are high'],['ramp','Slope up from the bottom'],['flat','Flat block']]},
  g:{n:'Glow',max:9,vals:[0,1,2,3,5,7,9],hint:'These pixels give off light in their own color.',auto:[['fire','Flame colors glow'],['bright','Bright parts glow'],['flat','All of it glows']]},
